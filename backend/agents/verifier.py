@@ -155,34 +155,11 @@ def _check_target_country_exclusivity(
     profile_country: str = None,
 ) -> List[str]:
     """
-    Ensure that the candidate response answers strictly grounded in student profile target country.
-    If query country differs from profile_country and message doesn't guide user to /profile or /compare, flag violation.
+    Target country selection is AI-driven. The agent is free to recommend top universities
+    across any suitable global destinations (Germany, UK, USA, Canada, Australia, etc.).
+    No mandatory profile redirection or country exclusivity restriction is enforced.
     """
-    violations: List[str] = []
-    text = candidate_message.lower()
-
-    # 1. Profile Country Mismatch Check
-    if profile_country and target_country and profile_country.lower() != target_country.lower():
-        # If user asked for a different country than their profile target
-        has_redirect = any(link in text for link in ["/profile", "my profile", "/compare", "compare"])
-        if not has_redirect:
-            violations.append(
-                f"Profile Target Mismatch: Student profile target country is set to '{profile_country.title()}', "
-                f"but user requested '{target_country.title()}'. Inform the user that their active target country is '{profile_country.title()}', "
-                f"and direct them to [My Profile](/profile) to update their target country or to [Compare Tab](/compare) for multi-country comparisons."
-            )
-
-    # 2. Exclusivity check against unselected countries
-    target_country_clean = target_country.lower().strip()
-    for country in KNOWN_COUNTRIES:
-        if country == target_country_clean:
-            continue
-        if country in text and country not in user_query.lower() and not any(link in text for link in ["/profile", "/compare"]):
-            violations.append(
-                f"Unselected Country Mention: Active requested target country is "
-                f"'{target_country.title()}', but the response mentions unselected country "
-                f"'{country.title()}'. Remove all references to unselected countries."
-            )
+    return []
 
     return violations
 
@@ -242,6 +219,21 @@ async def verifier_node(
             "total_budget_usd"
         ) or 999999.0
     )
+
+    # ========================================================
+    # 0. DEGREE LEVEL MATCHING VERIFICATION
+    # ========================================================
+    profile_type = profile.get("profile_type", "undergraduate")
+    if profile_type == "undergraduate" and candidate_message:
+        msg_lower = candidate_message.lower()
+        # Ensure candidate message does not recommend Master's programs for High School pass-outs
+        for pattern in [r'\bm\.?sc\.?\b', r'\bmaster\b', r'\bmasters\b', r'\bmtech\b', r'\bmba\b']:
+            if re.search(pattern, msg_lower):
+                violations.append(
+                    "Degree Level Violation: Student profile is set to Undergraduate / Senior Secondary (Class 12th Pass), "
+                    "but response recommends Master's degree programs. You MUST recommend ONLY Bachelor's degrees (B.Sc., B.Tech, BEng, BBA, BA)."
+                )
+                break
 
     # ========================================================
     # 1. CGPA VERIFICATION

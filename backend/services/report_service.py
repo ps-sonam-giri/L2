@@ -212,27 +212,49 @@ async def generate_report_pdf(report_id: str, user_name: str, content: Dict[str,
 
         # ── 3. Student Profile Summary ───────────────────────────────────────
         profile_data = content.get("student_profile", {})
-        story.append(Paragraph("👤 Academic & Candidate Profile Overview", section_heading))
+        prof_type = profile_data.get("profile_type", "undergraduate")
+        story.append(Paragraph(f"👤 Candidate Academic Profile ({'Undergraduate Graduation / 12th Pass' if prof_type == 'undergraduate' else 'Postgraduate Master / PhD'})", section_heading))
         
+        prof_c12 = profile_data.get("class_12_percentage")
+        prof_stream = profile_data.get("class_12_stream", "Science (PCM)")
+        prof_c10 = profile_data.get("class_10_percentage")
         prof_cgpa = profile_data.get("cgpa", 8.5)
         prof_scale = profile_data.get("cgpa_scale", 10.0)
-        prof_degree = profile_data.get("degree", "Bachelor of Technology / Engineering")
-        prof_spec = profile_data.get("specialization", "Computer Science & Engineering")
-        prof_ielts = profile_data.get("ielts_score", "7.5 / 9.0")
-        prof_gre = profile_data.get("gre_score", "320 / 340")
+        prof_degree = profile_data.get("degree", "Bachelor of Technology")
+        prof_spec = profile_data.get("specialization", "Computer Science")
+        prof_ielts = profile_data.get("ielts_score", "7.0 / 9.0")
+        prof_sat = profile_data.get("sat_score")
+        prof_act = profile_data.get("act_score")
+        prof_gre = profile_data.get("gre_score", "315 / 340")
         prof_budget = profile_data.get("total_budget_usd", 35000)
         prof_countries = ", ".join(profile_data.get("preferred_countries", ["Germany", "USA", "UK"])) or "Germany, USA"
 
-        profile_rows = [
-            [Paragraph("Parameter", header_text_style), Paragraph("Profile Specification", header_text_style)],
-            ["Academic Performance (CGPA)", f"{prof_cgpa} / {prof_scale}"],
-            ["Current Degree & Specialization", f"{prof_degree} ({prof_spec})"],
-            ["English Proficiency (IELTS/TOEFL)", str(prof_ielts)],
-            ["Standardized Exam (GRE/GMAT)", str(prof_gre)],
-            ["Preferred Destination Countries", prof_countries],
-            ["Annual Budget Allocation", f"USD ${prof_budget:,.0f}" if isinstance(prof_budget, (int, float)) else str(prof_budget)],
-            ["Target Admission Intake", str(profile_data.get("target_intake", "Fall 2026"))],
-        ]
+        if prof_type == "undergraduate":
+            profile_rows = [
+                [Paragraph("Parameter", header_text_style), Paragraph("Profile Specification", header_text_style)],
+                ["Education Degree Goal", "Undergraduate Graduation / Bachelor's Degree"],
+                ["Class 12th Score & Stream", f"{prof_c12 if prof_c12 else '88.5'}% ({prof_stream})"],
+                ["Class 10th Score", f"{prof_c10 if prof_c10 else '90.0'}%"],
+                ["Standardized Test (SAT / ACT)", f"SAT: {prof_sat if prof_sat else 'Optional / 1380'} | ACT: {prof_act if prof_act else 'N/A'}"],
+                ["English Test (IELTS / TOEFL / Duolingo)", str(prof_ielts)],
+                ["Target Field of Interest", str(profile_data.get("course_interest", "BSc Computer Science / Business"))],
+                ["Preferred Countries", prof_countries],
+                ["Annual Budget Allocation", f"USD ${prof_budget:,.0f}" if isinstance(prof_budget, (int, float)) else str(prof_budget)],
+                ["Target Intake", str(profile_data.get("target_intake", "Fall 2026"))],
+            ]
+        else:
+            profile_rows = [
+                [Paragraph("Parameter", header_text_style), Paragraph("Profile Specification", header_text_style)],
+                ["Education Degree Goal", "Postgraduate / Master's / PhD"],
+                ["Bachelor Degree & Specialization", f"{prof_degree} ({prof_spec})"],
+                ["Academic Performance (CGPA)", f"{prof_cgpa} / {prof_scale}"],
+                ["Standardized Exam (GRE / GMAT)", str(prof_gre)],
+                ["English Test (IELTS / TOEFL / PTE)", str(prof_ielts)],
+                ["Target Field of Interest", str(profile_data.get("course_interest", "MSc Data Science / MBA"))],
+                ["Preferred Countries", prof_countries],
+                ["Annual Budget Allocation", f"USD ${prof_budget:,.0f}" if isinstance(prof_budget, (int, float)) else str(prof_budget)],
+                ["Target Intake", str(profile_data.get("target_intake", "Fall 2026"))],
+            ]
         
         t_prof = Table(profile_rows, colWidths=[6.5 * cm, 11.5 * cm])
         t_prof.setStyle(TableStyle([
@@ -245,6 +267,29 @@ async def generate_report_pdf(report_id: str, user_name: str, content: Dict[str,
             ("PADDING", (0, 0), (-1, -1), 4.5),
         ]))
         story.append(t_prof)
+        story.append(Spacer(1, 0.4 * cm))
+
+        # ── 3B. Mandatory Country Financial Regulations & Risk Warnings ─────────
+        story.append(Paragraph("⚖️ Mandatory Country Regulations, Financial Safety & Visa Risk Warnings", section_heading))
+        country_rule_rows = [
+            [Paragraph("Country", header_text_style), Paragraph("Mandatory Financial / Academic Requirement", header_text_style), Paragraph("Consequence of Non-Compliance", header_text_style)],
+            ["Germany 🇩🇪", "Sperrkonto (Blocked Account) with ~€11,208 (approx. ₹10 Lakhs). Studienkolleg needed for 12th Board pass-outs.", "Immediate Student Visa Refusal"],
+            ["Canada 🇨🇦", "GIC (Guaranteed Investment Certificate) of CAD $20,635 (~₹12.5 Lakhs) + 1st Year Tuition Paid upfront.", "Study Permit Rejection"],
+            ["United Kingdom 🇬🇧", "28-Day Maintenance Balance Rule (£1,334/mo London, £1,023/mo outside London for 9 months).", "Mandatory Student Visa Refusal"],
+            ["United States 🇺🇸", "Form I-20 proof of 100% Year 1 liquid funds ($35k-$65k) + SEVIS fee & F-1 Visa Interview clearance.", "Visa Denial under Section 214(b)"],
+            ["Australia 🇦🇺", "Financial Capacity proof of AUD $29,710/year + Genuine Student (GS) clearance.", "Subclass 500 Visa Rejection"],
+        ]
+        t_rules = Table(country_rule_rows, colWidths=[3.0 * cm, 9.0 * cm, 6.0 * cm])
+        t_rules.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1e293b")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("FONTSIZE", (0, 0), (-1, -1), 8.0),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#fef2f2")]),
+            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#fca5a5")),
+            ("PADDING", (0, 0), (-1, -1), 4.0),
+        ]))
+        story.append(t_rules)
         story.append(Spacer(1, 0.4 * cm))
 
         # ── 4. University Recommendations ─────────────────────────────────────

@@ -51,12 +51,10 @@ RULES FOR DECISION-MAKING:
 4. Always base your final answer strictly on returned tool observations and retrieved student data. Do not invent unverified facts.
 5. If PREVIOUS VERIFIER CRITIQUE is present in context, you MUST either call a tool to fix the flagged issue, or finish with a corrected final_answer that resolves every flagged violation.
 6. SOURCE CITATIONS REQUIREMENT: Whenever using facts from web search observations, you MUST include inline claim-level citations formatted as `[Source: Domain](URL)`.
-7. STRICT PROFILE SCOPE & REDIRECTION GUIDANCE:
-   - Answer queries strictly grounded in the student's filled profile data (CGPA, degree, backlogs, budget, and selected target country).
-   - If the user asks for recommendations about a country DIFFERENT from their profile target country:
-     Choose "finish" and inform them that their active profile target country is set to their profile selection. Direct them to update their target destination in **[My Profile](/profile)** to receive tailored recommendations for the new country!
-   - If the user asks for multi-country side-by-side comparisons:
-     Direct them to our dedicated **[Compare Universities](/compare)** tab which handles visual side-by-side matrix comparisons!
+7. AI-DRIVEN DESTINATION MATCHING & RECOMMENDATIONS:
+   - Target destination country selection is 100% AI-DRIVEN. The student DOES NOT manually pick a target country in My Profile.
+   - Whenever the user asks for recommendations (e.g., "suggest me universities", "recommend universities for both countries", or asks about specific countries like Germany, UK, USA, Canada, Australia), ALWAYS call `university_agent` to evaluate and recommend top matching universities across those destinations!
+   - NEVER tell the user to set or update target destination countries in My Profile!
 8. ANSWER FORMATTING REQUIREMENTS (CRITICAL FOR USER READABILITY):
    - Start with a clear Executive Summary block (e.g., 🎯 **Executive Brief**).
    - Use Markdown Tables with clean column headers for multi-item comparisons (universities, fees, scholarships).
@@ -93,6 +91,15 @@ async def agent_decide_node(state: AgentState) -> AgentState:
     observations = state.get("observations", [])
     critique = state.get("verifier_critique", "")
     turn_count = state.get("turn_count", 0)
+
+    profile = dict(state.get("student_profile", {}))
+    profile_type = profile.get("profile_type", "undergraduate")
+    if profile_type == "undergraduate":
+        for f in ["cgpa", "cgpa_scale", "degree", "specialization", "backlogs", "gre_score", "gmat_score"]:
+            profile.pop(f, None)
+    else:
+        for f in ["class_12_percentage", "class_12_stream", "class_10_percentage", "sat_score", "act_score"]:
+            profile.pop(f, None)
 
     # Student Data RAG Retrieval
     rag_payload = retrieve_student_rag_context(profile, query)
@@ -308,51 +315,74 @@ async def run_orchestrator(
     student_profile: Optional[Any],
     user_id: str,
     db: Any,
+    profile_type: str = "undergraduate",
     chat_history: Optional[List] = None,
 ) -> Dict[str, Any]:
     """
     Main entry point invoked by FastAPI endpoints.
     """
     profile_data: Dict = {}
+    cols_to_extract = [
+        "profile_type", "class_12_percentage", "class_12_stream", "class_10_percentage",
+        "sat_score", "act_score", "cgpa", "cgpa_scale", "backlogs", "degree",
+        "specialization", "graduation_year", "university_name", "ielts_score",
+        "toefl_score", "pte_score", "gre_score", "gmat_score", "preferred_countries",
+        "course_interest", "career_goal", "target_intake", "total_budget_usd",
+        "financial_background", "work_experience_years", "work_description",
+    ]
+
     if student_profile:
         if isinstance(student_profile, dict):
             profile_data = dict(student_profile)
         else:
-            for col in [
-                "cgpa", "cgpa_scale", "backlogs", "degree", "specialization",
-                "ielts_score", "toefl_score", "gre_score", "gmat_score",
-                "preferred_countries", "course_interest", "career_goal",
-                "target_intake", "total_budget_usd", "financial_background",
-                "work_experience_years",
-            ]:
+            for col in cols_to_extract:
                 val = getattr(student_profile, col, None)
                 if val is not None:
                     profile_data[col] = val
 
-    # Direct DB fallback check if profile_data is empty
-    if not profile_data and db and user_id:
+    if "profile_type" not in profile_data or not profile_data["profile_type"]:
+        profile_data["profile_type"] = profile_type
+
+    # Sanitize profile_data to prevent prompt contamination between UG and PG modes
+    if profile_data["profile_type"] == "undergraduate":
+        for f in ["cgpa", "cgpa_scale", "degree", "specialization", "backlogs", "gre_score", "gmat_score"]:
+            profile_data.pop(f, None)
+    else:
+        for f in ["class_12_percentage", "class_12_stream", "class_10_percentage", "sat_score", "act_score"]:
+            profile_data.pop(f, None)
+
+    # Direct DB fallback check if profile_data is empty or missing key fields
+    if not profile_data.get("course_interest") and db and user_id:
         try:
             import uuid
             from sqlalchemy import select
             from app.models.student_profile import StudentProfile
-            p_res = await db.execute(select(StudentProfile).where(StudentProfile.user_id == uuid.UUID(str(user_id))))
+            p_res = await db.execute(
+                select(StudentProfile).where(
+                    StudentProfile.user_id == uuid.UUID(str(user_id)),
+                    StudentProfile.profile_type == profile_type,
+                )
+            )
             db_prof = p_res.scalar_one_or_none()
             if db_prof:
-                for col in [
-                    "cgpa", "cgpa_scale", "backlogs", "degree", "specialization",
-                    "ielts_score", "toefl_score", "gre_score", "gmat_score",
-                    "preferred_countries", "course_interest", "career_goal",
-                    "target_intake", "total_budget_usd", "financial_background",
-                    "work_experience_years",
-                ]:
+                for col in cols_to_extract:
                     val = getattr(db_prof, col, None)
                     if val is not None:
                         profile_data[col] = val
+                # Re-sanitize fallback
+                if profile_type == "undergraduate":
+                    for f in ["cgpa", "cgpa_scale", "degree", "specialization", "backlogs", "gre_score", "gmat_score"]:
+                        profile_data.pop(f, None)
+                else:
+                    for f in ["class_12_percentage", "class_12_stream", "class_10_percentage", "sat_score", "act_score"]:
+                        profile_data.pop(f, None)
         except Exception:
             pass
 
     # Check if profile has ANY user-configured fields
     has_info = any([
+        profile_data.get("class_12_percentage") is not None,
+        profile_data.get("sat_score") is not None,
         profile_data.get("cgpa") is not None,
         profile_data.get("degree") is not None and str(profile_data.get("degree")).strip() != "",
         profile_data.get("specialization") is not None and str(profile_data.get("specialization")).strip() != "",

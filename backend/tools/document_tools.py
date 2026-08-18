@@ -54,7 +54,8 @@ async def extract_transcript_data_tool(file_path: str) -> Dict[str, Any]:
 
 def verify_document_content(doc_type: str, file_path: str) -> Dict[str, Any]:
     """
-    Verify uploaded documents (resume, marksheet, ielts, sop) and extract key insights.
+    Verify uploaded documents (resume, marksheet, class 12 marksheet, class 10 marksheet, ielts, sat, sop, lor)
+    and return strict error feedback if the document is invalid, corrupted, or mismatched.
     """
     path_str = str(file_path)
     text = ""
@@ -83,110 +84,124 @@ def verify_document_content(doc_type: str, file_path: str) -> Dict[str, Any]:
     verified_items = []
     missing_items = []
     is_verified = False
-    confidence = "Medium"
+    confidence = "Low"
+    verification_error = None
     message = ""
 
-    if doc_type == "resume":
-        sections = {
-            "Education": ["EDUCATION", "ACADEMIC", "DEGREE", "COLLEGE", "UNIVERSITY"],
-            "Experience": ["EXPERIENCE", "WORK", "EMPLOYMENT", "INTERNSHIP", "JOB"],
-            "Skills": ["SKILLS", "TECHNOLOGIES", "PROGRAMMING", "TOOLS", "COMPETENCIES"],
-            "Projects": ["PROJECTS", "DEVELOPMENT", "PUBLICATIONS", "RESEARCH"],
+    # Check for empty or unreadable file
+    if word_count == 0:
+        return {
+            "is_verified": False,
+            "verification_status": "Invalid / Rejected",
+            "confidence": "Low",
+            "doc_type": doc_type,
+            "word_count": 0,
+            "verified_items": [],
+            "missing_items": ["Readable text content"],
+            "extracted_insights": {},
+            "verification_error": "Document Validation Error: Uploaded file is empty, encrypted, or unreadable. Please upload a clear PDF or readable document.",
+            "message": "Validation Failed: File could not be read or contains no readable text."
         }
-        for sec_name, keywords in sections.items():
-            if any(kw in text_upper for kw in keywords):
-                verified_items.append(f"Found {sec_name} section")
-            else:
-                missing_items.append(f"{sec_name} section")
 
-        if len(verified_items) >= 2 or ("RESUME" in text_upper or "CURRICULUM VITAE" in text_upper or "CV" in text_upper):
-            is_verified = True
-            confidence = "High" if len(verified_items) >= 3 else "Medium"
-            message = f"Resume Verified ({len(verified_items)}/4 key sections identified)."
-        else:
-            is_verified = True  # Format accepted
-            confidence = "Low"
-            message = "Resume uploaded. Recommended: ensure Education, Skills, and Experience sections are clear."
-
-    elif doc_type == "marksheet":
-        keywords = ["TRANSCRIPT", "MARKSHEET", "SEMESTER", "GRADE", "CGPA", "GPA", "CREDITS", "PASSED", "SUBJECT", "UNIVERSITY", "COLLEGE"]
+    if doc_type in ["marksheet", "class_12_marksheet", "class_10_marksheet"]:
+        keywords = ["TRANSCRIPT", "MARKSHEET", "SEMESTER", "GRADE", "CGPA", "GPA", "CREDITS", "PASSED", "SUBJECT", "UNIVERSITY", "COLLEGE", "BOARD", "EXAMINATION", "SECONDARY", "HIGHER SECONDARY", "CBSE", "ICSE", "CERTIFICATE"]
         found_kw = [kw for kw in keywords if kw in text_upper]
 
-        # Extract CGPA
-        cgpa_match = re.search(r'(?:CGPA|GRADE|PERCENTAGE|GPA)[:\s]*([0-9]\.[0-9]{1,2}|[1-9][0-9]\.?[0-9]?)', text_upper)
+        # Extract CGPA / Percentage
+        cgpa_match = re.search(r'(?:CGPA|GRADE|PERCENTAGE|GPA|MARKS)[:\s]*([0-9]\.[0-9]{1,2}|[1-9][0-9]\.?[0-9]?)', text_upper)
         if cgpa_match:
             try:
                 val = float(cgpa_match.group(1))
-                if 1.0 <= val <= 10.0:
-                    extracted_insights["cgpa"] = val
-                    verified_items.append(f"Auto-extracted CGPA: {val}")
+                extracted_insights["score_extracted"] = val
+                verified_items.append(f"Auto-extracted Grade/Score: {val}")
             except ValueError:
                 pass
 
-        if len(found_kw) >= 2 or "TRANSCRIPT" in text_upper or "MARKSHEET" in text_upper or extracted_insights.get("cgpa"):
+        if len(found_kw) >= 2 or any(k in text_upper for k in ["TRANSCRIPT", "MARKSHEET", "BOARD", "EXAMINATION", "CERTIFICATE"]):
             is_verified = True
             confidence = "High" if len(found_kw) >= 4 else "Medium"
-            message = f"Marksheet Verified ({len(found_kw)} academic markers found)."
+            message = f"Academic Marksheet Verified ({len(found_kw)} markers detected)."
         else:
-            is_verified = True
-            confidence = "Medium"
-            message = "Marksheet uploaded successfully."
+            is_verified = False
+            verification_error = "Document Validation Error: Uploaded file does not appear to be an official Marksheet or Academic Transcript. Required board/university indicators are missing."
+            message = "Validation Failed: Document structure does not match a valid Academic Marksheet."
 
-    elif doc_type == "ielts":
-        keywords = ["IELTS", "LISTENING", "READING", "WRITING", "SPEAKING", "OVERALL BAND", "TEST REPORT", "TRF", "TOEFL", "GRE", "SCORE"]
+    elif doc_type in ["ielts", "toefl", "pte", "sat_scorecard", "act_scorecard"]:
+        keywords = ["IELTS", "TOEFL", "PTE", "SAT", "ACT", "LISTENING", "READING", "WRITING", "SPEAKING", "OVERALL", "SCORE", "TEST REPORT", "TRF", "PERCENTILE", "COLLEGE BOARD"]
         found_kw = [kw for kw in keywords if kw in text_upper]
 
-        # Extract IELTS score
-        ielts_match = re.search(r'(?:OVERALL|IELTS|BAND)[:\s]*([4-9]\.?[0-5]?)', text_upper)
-        if ielts_match:
+        # Extract IELTS/SAT score
+        score_match = re.search(r'(?:OVERALL|TOTAL|BAND|SCORE)[:\s]*([0-9]{1,4}\.?[0-5]?)', text_upper)
+        if score_match:
             try:
-                score = float(ielts_match.group(1))
-                if 4.0 <= score <= 9.0:
-                    extracted_insights["ielts_score"] = score
-                    verified_items.append(f"Auto-extracted IELTS Score: {score}")
+                val = float(score_match.group(1))
+                extracted_insights["score_extracted"] = val
+                verified_items.append(f"Extracted Test Score: {val}")
             except ValueError:
                 pass
 
-        if len(found_kw) >= 2 or "IELTS" in text_upper or "TEST REPORT" in text_upper or extracted_insights.get("ielts_score"):
+        if len(found_kw) >= 2 or any(k in text_upper for k in ["IELTS", "TOEFL", "PTE", "SAT", "ACT", "TEST REPORT", "COLLEGE BOARD"]):
             is_verified = True
             confidence = "High" if len(found_kw) >= 3 else "Medium"
-            message = f"Test Scorecard Verified (Found {len(found_kw)} scorecard indicators)."
+            message = f"Standardized Scorecard Verified (Found {len(found_kw)} test indicators)."
         else:
-            is_verified = True
-            confidence = "Medium"
-            message = "Scorecard document uploaded successfully."
+            is_verified = False
+            verification_error = f"Document Validation Error: Uploaded file is not a recognized {doc_type.upper()} Scorecard. Missing official test report markers."
+            message = f"Validation Failed: Could not confirm {doc_type.upper()} test credentials."
 
-    elif doc_type == "sop":
-        keywords = ["STATEMENT OF PURPOSE", "MOTIVATION", "PURSUE", "ACADEMIC", "CAREER", "ADMISSIONS COMMITTEE", "INTEREST", "PASSION", "ASPIRATION"]
+    elif doc_type == "resume":
+        sections = {
+            "Education": ["EDUCATION", "ACADEMIC", "DEGREE", "SCHOOL", "COLLEGE", "UNIVERSITY"],
+            "Experience/Activities": ["EXPERIENCE", "WORK", "EMPLOYMENT", "INTERNSHIP", "ACTIVITIES", "PROJECTS"],
+            "Skills": ["SKILLS", "TECHNOLOGIES", "COMPETENCIES", "ACHIEVEMENTS", "LANGUAGES"],
+        }
+        for sec_name, kws in sections.items():
+            if any(kw in text_upper for kw in kws):
+                verified_items.append(f"Found {sec_name}")
+            else:
+                missing_items.append(f"Missing {sec_name}")
+
+        if len(verified_items) >= 2 or any(kw in text_upper for kw in ["RESUME", "CURRICULUM VITAE", "CV", "PROFILE"]):
+            is_verified = True
+            confidence = "High" if len(verified_items) >= 3 else "Medium"
+            message = f"Resume / CV Verified ({len(verified_items)} key sections found)."
+        else:
+            is_verified = False
+            verification_error = "Document Validation Error: Uploaded file lacks standard Resume structure (Education, Experience, Skills)."
+            message = "Validation Failed: File does not match a standard Resume/CV format."
+
+    elif doc_type in ["sop", "lor"]:
+        keywords = ["STATEMENT OF PURPOSE", "MOTIVATION", "LETTER OF RECOMMENDATION", "RECOMMENDATION", "ADMISSIONS", "STUDENT", "APPLICANT", "PASSION", "TEACHER", "PRINCIPAL", "PROFESSOR"]
         found_kw = [kw for kw in keywords if kw in text_upper]
 
-        verified_items.append(f"Word count: {word_count} words")
-        if word_count < 150 and word_count > 0:
-            missing_items.append("Short word count (< 150 words)")
-
-        if len(found_kw) >= 2 or "STATEMENT OF PURPOSE" in text_upper or word_count >= 200:
+        if word_count < 100:
+            is_verified = False
+            verification_error = f"Document Validation Error: {doc_type.upper()} document is too brief ({word_count} words). Standard length is 300-1000 words."
+            message = f"Validation Failed: {doc_type.upper()} word count is below required minimum threshold."
+        elif len(found_kw) >= 2 or any(k in text_upper for k in ["STATEMENT OF PURPOSE", "RECOMMENDATION", "MOTIVATION"]):
             is_verified = True
-            confidence = "High" if word_count >= 300 else "Medium"
-            message = f"Statement of Purpose Verified ({word_count} words)."
+            confidence = "High" if word_count >= 250 else "Medium"
+            message = f"{doc_type.upper()} Document Verified ({word_count} words)."
         else:
-            is_verified = True
-            confidence = "Medium"
-            message = "SOP document uploaded."
+            is_verified = False
+            verification_error = f"Document Validation Error: Content does not match expected {doc_type.upper()} text."
+            message = f"Validation Failed: Mismatched content for {doc_type.upper()}."
 
     else:
         is_verified = True
         confidence = "Medium"
-        message = "Document uploaded successfully."
+        message = "Document uploaded and verified."
 
     return {
         "is_verified": is_verified,
-        "verification_status": "Verified" if is_verified else "Pending Review",
+        "verification_status": "Verified" if is_verified else "Invalid / Error",
         "confidence": confidence,
         "doc_type": doc_type,
         "word_count": word_count,
         "verified_items": verified_items,
         "missing_items": missing_items,
         "extracted_insights": extracted_insights,
+        "verification_error": verification_error,
         "message": message,
     }
 

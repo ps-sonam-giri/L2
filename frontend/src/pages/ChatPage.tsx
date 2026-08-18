@@ -1,7 +1,7 @@
 import AgentTrajectory from '@/components/AgentTrajectory'
 import { useState, useRef, useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { agentApi } from '@/lib/api'
+import { agentApi, profileApi } from '@/lib/api'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Send, Bot, User, Loader2, Zap, BookOpen,
@@ -177,6 +177,12 @@ export default function ChatPage() {
   const bottomRef = useRef<HTMLDivElement>(null)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
+  const { data: profile } = useQuery({
+    queryKey: ['profile'],
+    queryFn: () => profileApi.get().then((r: any) => r.data).catch(() => null),
+  })
+  const activeProfileType = profile?.profile_type || 'undergraduate'
+
   // Load session list
   const { data: sessions = [] } = useQuery({
     queryKey: ['chat-sessions'],
@@ -253,7 +259,12 @@ export default function ChatPage() {
 
     const t0 = Date.now()
     try {
-      const res = await agentApi.chat({ message: msg, session_id: sessionId, history: [] })
+      const res = await agentApi.chat({
+        message: msg,
+        session_id: sessionId,
+        profile_type: activeProfileType,
+        history: [],
+      })
       const duration_ms = Date.now() - t0
       const aiMsg: Message = {
         role: 'assistant',

@@ -31,26 +31,47 @@ async def generate_report(
 ):
     from services.report_service import generate_report_pdf
 
-    # 1. Fetch Student Profile
+    target_profile_type = getattr(payload, "profile_type", None) or "undergraduate"
     profile_result = await db.execute(
-        select(StudentProfile).where(StudentProfile.user_id == current_user.id)
+        select(StudentProfile).where(
+            StudentProfile.user_id == current_user.id,
+            StudentProfile.profile_type == target_profile_type,
+        )
     )
     profile = profile_result.scalar_one_or_none()
 
     profile_dict = {}
     if profile:
-        profile_dict = {
-            "cgpa": profile.cgpa or 8.5,
-            "cgpa_scale": profile.cgpa_scale or 10.0,
-            "degree": profile.degree or "Bachelor of Technology",
-            "specialization": profile.specialization or "Computer Science & Engineering",
-            "ielts_score": profile.ielts_score or 7.5,
-            "gre_score": profile.gre_score or 320,
-            "total_budget_usd": profile.total_budget_usd or 35000,
-            "preferred_countries": profile.preferred_countries or ["Germany", "USA", "UK"],
-            "target_intake": profile.target_intake or "Fall 2026",
-            "course_interest": profile.course_interest or "Master in Computer Science",
-        }
+        if profile.profile_type == "undergraduate":
+            profile_dict = {
+                "profile_type": "undergraduate",
+                "class_12_percentage": profile.class_12_percentage or 90.0,
+                "class_12_stream": profile.class_12_stream or "Science (PCM)",
+                "class_10_percentage": profile.class_10_percentage or 92.0,
+                "sat_score": profile.sat_score or 1400,
+                "act_score": profile.act_score,
+                "ielts_score": profile.ielts_score or 7.5,
+                "total_budget_usd": profile.total_budget_usd or 35000,
+                "preferred_countries": profile.preferred_countries or ["Germany", "USA", "UK"],
+                "target_intake": profile.target_intake or "Fall 2026",
+                "course_interest": profile.course_interest or "BSc Computer Science",
+                "degree": f"Class 12th ({profile.class_12_stream or 'Senior Secondary'})",
+                "specialization": f"Class 12 Board ({profile.class_12_percentage or 90}%)",
+            }
+        else:
+            profile_dict = {
+                "profile_type": "postgraduate",
+                "cgpa": profile.cgpa or 8.5,
+                "cgpa_scale": profile.cgpa_scale or 10.0,
+                "degree": profile.degree or "Bachelor of Technology",
+                "specialization": profile.specialization or "Computer Science & Engineering",
+                "ielts_score": profile.ielts_score or 7.5,
+                "gre_score": profile.gre_score or 320,
+                "total_budget_usd": profile.total_budget_usd or 35000,
+                "preferred_countries": profile.preferred_countries or ["Germany", "USA", "UK"],
+                "target_intake": profile.target_intake or "Fall 2026",
+                "course_interest": profile.course_interest or "MSc Computer Science",
+            }
 
     # 2. Fetch Agent Logs
     log_result = await db.execute(

@@ -2,6 +2,10 @@
 
 EXECUTIVE_SUMMARY_PROMPT = """You are a senior study abroad counsellor writing a report for an Indian student.
 
+CRITICAL DEGREE LEVEL MATCHING DIRECTIVE:
+- IF Profile Type is Undergraduate (Class 12th Pass): The student is applying for a BACHELOR'S DEGREE (B.Sc., B.Tech, BEng, BBA, BA). All recommended programs MUST be Bachelor's degrees. YOU ARE STRICTLY PROHIBITED FROM RECOMMENDING MASTER'S DEGREES (M.Sc., MS, MA, MBA) OR PHD PROGRAMS FOR UNDERGRADUATE STUDENTS!
+- IF Profile Type is Postgraduate (Bachelor Degree Holder): The student is applying for a MASTER'S DEGREE (M.Sc., MS, MBA, MEng) or PHD. All recommended programs MUST be Master's or PhD degrees.
+
 Profile Summary: {profile_summary}
 Top 3 Universities: {top_universities}
 Top 3 Scholarships: {top_scholarships}
@@ -36,6 +40,10 @@ Use bullet points throughout. Be specific with numbers. Do NOT use paragraphs.
 """
 
 FINAL_RECOMMENDATION_PROMPT = """You are a senior study abroad counsellor giving a final recommendation to an Indian student.
+
+CRITICAL DEGREE LEVEL MATCHING DIRECTIVE:
+- IF Profile Type is Undergraduate (Class 12th Pass): The student is applying for a BACHELOR'S DEGREE (B.Sc., B.Tech, BEng, BBA, BA). All recommended programs MUST be Bachelor's degrees. YOU ARE STRICTLY PROHIBITED FROM RECOMMENDING MASTER'S DEGREES (M.Sc., MS, MA, MBA) OR PHD PROGRAMS FOR UNDERGRADUATE STUDENTS!
+- IF Profile Type is Postgraduate (Bachelor Degree Holder): The student is applying for a MASTER'S DEGREE (M.Sc., MS, MBA, MEng) or PHD. All recommended programs MUST be Master's or PhD degrees.
 
 Student Profile: {profile}
 Career Goal: {career_goal}

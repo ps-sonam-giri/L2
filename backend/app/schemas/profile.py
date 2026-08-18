@@ -7,6 +7,10 @@ from pydantic import BaseModel, field_serializer
 
 
 class ProfileCreateRequest(BaseModel):
+    profile_type: Optional[str] = "undergraduate"  # "undergraduate" or "postgraduate"
+    class_12_percentage: Optional[float] = None
+    class_12_stream: Optional[str] = None
+    class_10_percentage: Optional[float] = None
     cgpa: Optional[float] = None
     cgpa_scale: Optional[float] = 10.0
     backlogs: Optional[int] = 0
@@ -17,6 +21,8 @@ class ProfileCreateRequest(BaseModel):
     ielts_score: Optional[float] = None
     toefl_score: Optional[int] = None
     pte_score: Optional[int] = None
+    sat_score: Optional[int] = None
+    act_score: Optional[int] = None
     gre_score: Optional[int] = None
     gmat_score: Optional[int] = None
     preferred_countries: Optional[List[str]] = []
@@ -38,6 +44,10 @@ class ProfileUpdateRequest(ProfileCreateRequest):
 class ProfileResponse(BaseModel):
     id: Any
     user_id: Any
+    profile_type: str = "undergraduate"
+    class_12_percentage: Optional[float] = None
+    class_12_stream: Optional[str] = None
+    class_10_percentage: Optional[float] = None
     cgpa: Optional[float] = None
     cgpa_scale: float = 10.0
     backlogs: int = 0
@@ -48,6 +58,8 @@ class ProfileResponse(BaseModel):
     ielts_score: Optional[float] = None
     toefl_score: Optional[int] = None
     pte_score: Optional[int] = None
+    sat_score: Optional[int] = None
+    act_score: Optional[int] = None
     gre_score: Optional[int] = None
     gmat_score: Optional[int] = None
     preferred_countries: List[str] = []

@@ -30,8 +30,12 @@ async def run_agents(
 ):
     from agents.orchestrator import run_orchestrator
 
+    target_profile_type = payload.profile_type or "undergraduate"
     result = await db.execute(
-        select(StudentProfile).where(StudentProfile.user_id == current_user.id)
+        select(StudentProfile).where(
+            StudentProfile.user_id == current_user.id,
+            StudentProfile.profile_type == target_profile_type,
+        )
     )
     profile = result.scalar_one_or_none()
 
@@ -43,6 +47,7 @@ async def run_agents(
             query=payload.query,
             session_id=session_id,
             student_profile=profile,
+            profile_type=target_profile_type,
             user_id=str(current_user.id),
             db=db,
         )
@@ -80,8 +85,12 @@ async def chat(
 ):
     from agents.orchestrator import run_orchestrator
 
+    target_profile_type = payload.profile_type or "undergraduate"
     profile_result = await db.execute(
-        select(StudentProfile).where(StudentProfile.user_id == current_user.id)
+        select(StudentProfile).where(
+            StudentProfile.user_id == current_user.id,
+            StudentProfile.profile_type == target_profile_type,
+        )
     )
     profile = profile_result.scalar_one_or_none()
 
@@ -100,6 +109,7 @@ async def chat(
         query=payload.message,
         session_id=session_id,
         student_profile=profile,
+        profile_type=target_profile_type,
         user_id=str(current_user.id),
         db=db,
         chat_history=history,

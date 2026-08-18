@@ -8,6 +8,7 @@ from app.core.student_rag import retrieve_student_rag_context
 
 def test_retrieve_student_rag_context_formatting():
     profile = {
+        "profile_type": "postgraduate",
         "cgpa": 5.6,
         "cgpa_scale": 10.0,
         "backlogs": 2,

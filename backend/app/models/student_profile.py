@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, func
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -12,6 +12,9 @@ from app.database import Base
 
 class StudentProfile(Base):
     __tablename__ = "student_profiles"
+    __table_args__ = (
+        UniqueConstraint("user_id", "profile_type", name="uq_user_profile_type"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
@@ -19,12 +22,19 @@ class StudentProfile(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="CASCADE"),
-        unique=True,
         nullable=False,
         index=True,
     )
 
-    # Academic
+    # Profile Type (undergraduate / postgraduate)
+    profile_type: Mapped[str] = mapped_column(String(50), default="undergraduate", nullable=False)
+
+    # Academic - Undergraduate / High School (Class 12th) Specifics
+    class_12_percentage: Mapped[float | None] = mapped_column(Float, nullable=True)
+    class_12_stream: Mapped[str | None] = mapped_column(String(100), nullable=True)  # Science (PCM), Science (PCB), Commerce, Arts, IB, A-Levels
+    class_10_percentage: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+    # Academic - General / Postgraduate Specifics
     cgpa: Mapped[float | None] = mapped_column(Float, nullable=True)
     cgpa_scale: Mapped[float] = mapped_column(Float, default=10.0, nullable=False)
     backlogs: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -38,7 +48,9 @@ class StudentProfile(Base):
     toefl_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
     pte_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
-    # Standardised Tests
+    # Standardised Tests (SAT / ACT for UG, GRE / GMAT for PG)
+    sat_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    act_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
     gre_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
     gmat_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
 

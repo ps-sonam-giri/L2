@@ -8,6 +8,7 @@ from pydantic import BaseModel, field_serializer
 class AgentRunRequest(BaseModel):
     query: str
     session_id: Optional[str] = None
+    profile_type: Optional[str] = "undergraduate"
     agents: Optional[List[str]] = None
 
 
@@ -47,4 +48,5 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     message: str
     session_id: Optional[str] = None
+    profile_type: Optional[str] = "undergraduate"
     history: List[ChatMessage] = []

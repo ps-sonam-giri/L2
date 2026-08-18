@@ -539,6 +539,67 @@ export default function BudgetPage() {
         </div>
       </div>
 
+      {/* Mandatory Country Regulations & Risk Warnings */}
+      <div className="card space-y-4 border-amber-200 bg-amber-50/40">
+        <div className="flex items-center gap-2 text-amber-900 border-b border-amber-200/80 pb-3">
+          <Info className="w-5 h-5 text-amber-600 shrink-0" />
+          <div>
+            <h2 className="font-bold text-base">Mandatory Country Regulations, Financial Deposits & Visa Consequences</h2>
+            <p className="text-xs text-amber-800">Crucial financial compliance rules required by embassy immigration laws prior to student visa grant</p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+          {/* Germany */}
+          <div className="p-3 bg-white rounded-xl border border-amber-200 shadow-2xs space-y-1">
+            <span className="font-bold text-slate-900 flex items-center gap-1">🇩🇪 Germany: Blocked Account (Sperrkonto)</span>
+            <p className="text-slate-700 font-semibold text-[11px]">Mandatory Deposit: ~€11,208 (approx. ₹10 Lakhs)</p>
+            <p className="text-red-700 font-bold text-[10px]">⚠️ Consequence: Instant Student Visa Rejection if deposit is missing.</p>
+            <p className="text-slate-500 text-[10px]">Class 12th Board pass-outs must complete 1-yr Studienkolleg / Feststellungsprüfung.</p>
+          </div>
+
+          {/* Canada */}
+          <div className="p-3 bg-white rounded-xl border border-amber-200 shadow-2xs space-y-1">
+            <span className="font-bold text-slate-900 flex items-center gap-1">🇨🇦 Canada: GIC Certificate</span>
+            <p className="text-slate-700 font-semibold text-[11px]">Mandatory Deposit: CAD $20,635 (~₹12.5 Lakhs)</p>
+            <p className="text-red-700 font-bold text-[10px]">⚠️ Consequence: Automatic Study Permit Refusal.</p>
+            <p className="text-slate-500 text-[10px]">Requires receipt of 1st-year tuition paid upfront to university.</p>
+          </div>
+
+          {/* UK */}
+          <div className="p-3 bg-white rounded-xl border border-amber-200 shadow-2xs space-y-1">
+            <span className="font-bold text-slate-900 flex items-center gap-1">🇬🇧 United Kingdom: 28-Day Bank Rule</span>
+            <p className="text-slate-700 font-semibold text-[11px]">London: £1,334/mo | Outside London: £1,023/mo (for 9 mos)</p>
+            <p className="text-red-700 font-bold text-[10px]">⚠️ Consequence: Mandatory Visa Refusal (No Right of Appeal).</p>
+            <p className="text-slate-500 text-[10px]">Funds must be held continuously for at least 28 consecutive days.</p>
+          </div>
+
+          {/* USA */}
+          <div className="p-3 bg-white rounded-xl border border-amber-200 shadow-2xs space-y-1">
+            <span className="font-bold text-slate-900 flex items-center gap-1">🇺🇸 USA: Form I-20 Proof of Liquid Funds</span>
+            <p className="text-slate-700 font-semibold text-[11px]">100% Year 1 Tuition + Living ($35,000–$65,000)</p>
+            <p className="text-red-700 font-bold text-[10px]">⚠️ Consequence: F-1 Visa Denial under Section 214(b).</p>
+            <p className="text-slate-500 text-[10px]">Must prove non-immigrant intent and liquid bank savings/loan sanction.</p>
+          </div>
+
+          {/* Australia */}
+          <div className="p-3 bg-white rounded-xl border border-amber-200 shadow-2xs space-y-1">
+            <span className="font-bold text-slate-900 flex items-center gap-1">🇦🇺 Australia: Genuine Student (GS) Financial Proof</span>
+            <p className="text-slate-700 font-semibold text-[11px]">Mandatory Capacity: AUD $29,710/year living funds</p>
+            <p className="text-red-700 font-bold text-[10px]">⚠️ Consequence: Subclass 500 Visa Rejection.</p>
+            <p className="text-slate-500 text-[10px]">Subject to 48 hours/fortnight work limit during university semesters.</p>
+          </div>
+
+          {/* Ireland / Others */}
+          <div className="p-3 bg-white rounded-xl border border-amber-200 shadow-2xs space-y-1">
+            <span className="font-bold text-slate-900 flex items-center gap-1">🇮🇪 Ireland / 🇫🇷 France / 🇳🇱 Netherlands</span>
+            <p className="text-slate-700 font-semibold text-[11px]">Ireland: €10,000 | France: €615/mo | NL: €12,000/yr</p>
+            <p className="text-red-700 font-bold text-[10px]">⚠️ Consequence: Entry Clearance Rejection.</p>
+            <p className="text-slate-500 text-[10px]">Mandatory health insurance and proof of tuition payment receipts.</p>
+          </div>
+        </div>
+      </div>
+
       {/* Comparison chart */}
       <div className="card">
         <h2 className="font-semibold text-gray-900 mb-5 flex items-center gap-2">

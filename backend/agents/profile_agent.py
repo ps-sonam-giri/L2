@@ -33,6 +33,16 @@ async def profile_agent(state: AgentState) -> AgentState:
         if value is not None and (key not in merged_profile or merged_profile[key] is None):
             merged_profile[key] = value
 
+    profile_type = merged_profile.get("profile_type", "undergraduate")
+    if profile_type == "undergraduate":
+        # Remove Postgraduate specific fields to prevent prompt contamination
+        for field in ["cgpa", "cgpa_scale", "degree", "specialization", "backlogs", "gre_score", "gmat_score"]:
+            merged_profile.pop(field, None)
+    else:
+        # Remove Undergraduate specific fields
+        for field in ["class_12_percentage", "class_12_stream", "class_10_percentage", "sat_score", "act_score"]:
+            merged_profile.pop(field, None)
+
     # ── Step 2: Generate a human-readable profile summary ────────────────────
     summary_prompt = PROFILE_SUMMARY_PROMPT.format(
         profile=json.dumps(merged_profile, indent=2)
@@ -40,7 +50,10 @@ async def profile_agent(state: AgentState) -> AgentState:
     summary_text, tokens2 = await ainvoke_llm(summary_prompt)
 
     # ── Step 3: Determine if profile is complete enough to proceed ────────────
-    required_fields = ["cgpa", "course_interest", "total_budget_usd"]
+    if profile_type == "undergraduate":
+        required_fields = ["class_12_percentage", "course_interest", "total_budget_usd"]
+    else:
+        required_fields = ["cgpa", "course_interest", "total_budget_usd"]
     profile_complete = all(
         merged_profile.get(f) is not None for f in required_fields
     )

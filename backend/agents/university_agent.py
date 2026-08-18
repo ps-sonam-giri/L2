@@ -11,23 +11,28 @@ from agents.llm import ainvoke_llm, extract_json_from_response
 from agents.state import AgentState
 from prompts.university_prompts import UNIVERSITY_COMPARISON_PROMPT
 
-GLOBAL_RECOMMENDATION_PROMPT = """You are an expert study abroad counsellor. Use Tavily live web search data to find REAL, CURRENT 2025/2026 university information.
+GLOBAL_RECOMMENDATION_PROMPT = """You are an expert study abroad counsellor. Use live web search data to find REAL, CURRENT 2025/2026 university information.
 
-Student Profile:
-- CGPA: {cgpa}/10 | Backlogs: {backlogs} | IELTS: {ielts}
-- Budget: ${budget_usd} USD total | Course: {course_interest}
+Student Academic Profile:
+- Degree Mode: {degree_mode_label}
+- Academic Details: {academic_details}
+- Language & Standardized Tests: IELTS: {ielts} | TOEFL: {toefl} | SAT: {sat} | GRE: {gre}
+- Budget: ${budget_usd} USD total annual budget | Course Interest: {course_interest}
 - Career Goal: {career_goal}
-- Preferred Countries: {preferred_countries}
+- Preferred Target Countries: {preferred_countries}
 
 User asked: "{user_query}"
 
-REQUIREMENTS:
+CRITICAL DEGREE LEVEL MATCHING RULES:
+{degree_level_matching_instructions}
+
+GENERAL REQUIREMENTS:
 1. Return EXACTLY {num_universities} universities from AT LEAST {num_countries} DIFFERENT COUNTRIES based on LIVE WEB SEARCH
 2. Use REAL, CURRENT data — QS rankings, tuition fees, and deadlines
-3. Match universities specifically to CGPA {cgpa}, backlogs {backlogs}, budget, and career goal
+3. Match universities specifically to student profile, budget, and career goal
 4. Include at least 1 budget-friendly option (under $10,000/yr tuition or free tuition)
 5. For EACH university include at least 2-3 REAL scholarships with current amounts, deadlines, and official URLs
-6. Reference the student's actual profile numbers in why_recommended
+6. Reference the student's actual profile metrics in why_recommended
 
 Respond ONLY with valid JSON:
 {{
@@ -39,24 +44,24 @@ Respond ONLY with valid JSON:
       "qs_world_rank": 150,
       "category": "safe",
       "match_score": 80,
-      "why_recommended": "• Your CGPA {cgpa} exceeds requirement\\n• Tuition $X/yr fits your ${budget_usd} budget\\n• Strong {course_interest} program",
+      "why_recommended": "• Academic requirement met\\n• Tuition $X/yr fits your ${budget_usd} budget\\n• Strong {course_interest} program",
       "admission_chances": "High",
       "avg_tuition_usd_per_year": 500,
       "avg_living_cost_usd_per_month": 900,
       "total_cost_year1_usd": 14000,
       "min_cgpa": 6.0,
       "min_ielts": 6.0,
-      "backlog_policy": "Accepts up to 10 backlogs with SOP explanation",
-      "programs": ["MSc Artificial Intelligence", "MSc Computer Science"],
+      "backlog_policy": "Entry requirement details",
+      "programs": ["Degree Program Name matching target degree level"],
       "intake_months": ["October", "April"],
       "scholarships": [
         {{
-          "name": "DAAD Scholarship",
+          "name": "Scholarship Name",
           "basis": "Merit-based",
-          "amount_description": "€934/month stipend + travel allowance",
-          "eligibility": "Good academic record, motivation letter",
-          "deadline": "October 2025",
-          "url": "https://www.daad.de"
+          "amount_description": "Amount details",
+          "eligibility": "Eligibility criteria",
+          "deadline": "Deadline month/year",
+          "url": "https://university.edu"
         }}
       ],
       "graduate_employment_rate": 88,
@@ -72,13 +77,40 @@ async def university_agent(state: AgentState) -> AgentState:
     countries = state.get("recommended_countries", [])
     user_query = state.get("user_query", "")
 
-    cgpa = profile.get("cgpa", "Not specified")
-    ielts = profile.get("ielts_score", "Not specified")
+    profile_type = profile.get("profile_type", "undergraduate")
     budget = profile.get("total_budget_usd", "Not specified")
-    backlogs = profile.get("backlogs", 0)
     preferred = profile.get("preferred_countries", [])
     course = profile.get("course_interest", "Not specified")
     career = profile.get("career_goal", "Not specified")
+    ielts = profile.get("ielts_score", "Not specified")
+    toefl = profile.get("toefl_score", "Not specified")
+
+    if profile_type == "undergraduate":
+        degree_mode_label = "UNDERGRADUATE / BACHELOR'S DEGREE (Class 12th Pass-out)"
+        c12 = profile.get("class_12_percentage", "Not specified")
+        stream = profile.get("class_12_stream", "Not specified")
+        c10 = profile.get("class_10_percentage", "Not specified")
+        sat = profile.get("sat_score", "Not specified")
+        academic_details = f"Class 12th Board Score: {c12}% | Stream: {stream} | Class 10th Score: {c10}%"
+        gre = "N/A (Undergraduate)"
+        degree_level_matching_instructions = (
+            "STRICT REQUIREMENT: The student is a High School / Class 12th Board graduate applying for BACHELOR'S DEGREE programs (BSc, BEng, BBA, BA, B.Com, B.Tech) or Foundation / Studienkolleg routes.\n"
+            "STRICTLY PROHIBITED: NEVER recommend Master's (MSc, MS, MA, MBA) or PhD programs for this student! Only recommend Bachelor's degrees."
+        )
+    else:
+        degree_mode_label = "POSTGRADUATE / MASTER'S & PHD (Bachelor Degree Holder)"
+        cgpa = profile.get("cgpa", "Not specified")
+        scale = profile.get("cgpa_scale", 10.0)
+        degree = profile.get("degree", "Bachelor Degree")
+        spec = profile.get("specialization", "General")
+        backlogs = profile.get("backlogs", 0)
+        gre = profile.get("gre_score", "Not specified")
+        sat = "N/A (Postgraduate)"
+        academic_details = f"Bachelor Degree: {degree} in {spec} | CGPA: {cgpa}/{scale} | Backlogs: {backlogs}"
+        degree_level_matching_instructions = (
+            "STRICT REQUIREMENT: The student is a university graduate applying for MASTER'S DEGREE (MSc, MS, MBA, MEng) or PhD programs.\n"
+            "STRICTLY PROHIBITED: NEVER recommend Bachelor's degrees for this student! Only recommend Master's/PhD programs."
+        )
 
     # Detect how many universities the user wants
     import re as _re
@@ -91,7 +123,7 @@ async def university_agent(state: AgentState) -> AgentState:
     tavily_context = ""
     try:
         from tools.tavily_tools import search_tavily_web
-        search_query = f"top {course} universities in {', '.join(preferred) if preferred else 'USA UK Germany Canada Australia'} tuition fees QS rank 2025 2026 application process"
+        search_query = f"top {profile_type} {course} bachelor universities in {', '.join(preferred) if preferred else 'USA UK Germany Canada Australia'} tuition fees QS rank 2025 2026"
         tavily_res = await search_tavily_web(query=search_query, max_results=7)
         if tavily_res.get("status") == "success":
             snippets = []
@@ -103,11 +135,16 @@ async def university_agent(state: AgentState) -> AgentState:
     except Exception:
         tavily_context = ""
 
+    target_countries_label = ", ".join(preferred) if preferred else "AI Copilot Auto-Select (Evaluating Germany, UK, USA, Canada, Australia, Ireland)"
+
     prompt = GLOBAL_RECOMMENDATION_PROMPT.format(
-        cgpa=cgpa, backlogs=backlogs, ielts=ielts,
+        degree_mode_label=degree_mode_label,
+        academic_details=academic_details,
+        ielts=ielts, toefl=toefl, sat=sat, gre=gre,
         budget_usd=budget, course_interest=course, career_goal=career,
-        preferred_countries=json.dumps(preferred),
+        preferred_countries=target_countries_label,
         user_query=user_query + tavily_context,
+        degree_level_matching_instructions=degree_level_matching_instructions,
         num_universities=requested_count,
         num_countries=num_countries,
     )
@@ -181,6 +218,18 @@ async def university_agent(state: AgentState) -> AgentState:
     if comparison.get("recommendation_summary"):
         msg_lines.append("**📊 Summary**")
         msg_lines.append(comparison["recommendation_summary"])
+        msg_lines.append("")
+
+    # ── Mandatory Country Financial Regulations & Visa Consequences Section ──
+    msg_lines.append("**🛡️ Mandatory Country Regulations, Financial Deposits & Visa Risks**\n")
+    msg_lines.append("| Country | Mandatory Financial Regulation | Required Deposit Amount | Visa Consequences of Non-Compliance |")
+    msg_lines.append("|---------|-------------------------------|-------------------------|-------------------------------------|")
+    msg_lines.append("| 🇩🇪 **Germany** | Blocked Account (*Sperrkonto*) required prior to visa appointment | **€11,208 / yr** (~₹10 Lakhs INR) | 🔴 **Instant Student Visa Rejection**. Indian 12th Board pass-outs require 1-yr Studienkolleg + FSP. |")
+    msg_lines.append("| 🇨🇦 **Canada** | Guaranteed Investment Certificate (GIC) + 1st Year Tuition paid upfront | **CAD $20,635** (~₹12.5 Lakhs) + 1st Yr Fee | 🔴 **Automatic Study Permit Refusal** under SDS & Non-SDS streams if GIC is unverified. |")
+    msg_lines.append("| 🇬🇧 **United Kingdom** | 28-Day Maintenance Balance Rule (held for 28 consecutive days in bank) | **£1,334/mo** (London) / **£1,023/mo** (Outside) x 9 mos | 🔴 **Direct Visa Refusal**. Balance cannot drop below cutoff even for 1 single day. |")
+    msg_lines.append("| 🇺🇸 **United States** | Form I-20 Proof of Liquid Funds for 100% Year 1 tuition + living costs | **$35,000 – $65,000** (~₹29 – ₹54 Lakhs INR) | 🔴 **F-1 Visa Denial under Section 214(b)** for failure to show liquid proof of funds. |")
+    msg_lines.append("| 🇦🇺 **Australia** | Financial Capacity proof + Genuine Student (GS) clearance | **AUD $29,710 / yr** (~₹16.5 Lakhs INR) | 🔴 **Subclass 500 Visa Rejection** for financial capacity or GS shortfall. |")
+    msg_lines.append("")
 
     return {
         **state,

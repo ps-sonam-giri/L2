@@ -117,6 +117,17 @@ async def report_agent(state: AgentState) -> AgentState:
                     msg_lines.append(f"• 📋 Backlog policy: {uni.get('backlog_policy')}")
                 msg_lines.append("")
 
+        # Add mandatory country regulations table
+        msg_lines.append("\n**🛡️ Mandatory Country Financial Regulations, Required Deposits & Visa Risks**\n")
+        msg_lines.append("| Country | Mandatory Financial Regulation | Required Deposit Amount | Visa Consequences of Non-Compliance |")
+        msg_lines.append("|---------|-------------------------------|-------------------------|-------------------------------------|")
+        msg_lines.append("| 🇩🇪 **Germany** | Blocked Account (*Sperrkonto*) required prior to visa appointment | **€11,208 / yr** (~₹10 Lakhs INR) | 🔴 **Instant Student Visa Rejection**. Indian 12th Board pass-outs require 1-yr Studienkolleg + FSP. |")
+        msg_lines.append("| 🇨🇦 **Canada** | Guaranteed Investment Certificate (GIC) + 1st Year Tuition paid upfront | **CAD $20,635** (~₹12.5 Lakhs) + 1st Yr Fee | 🔴 **Automatic Study Permit Refusal** under SDS & Non-SDS streams if GIC is unverified. |")
+        msg_lines.append("| 🇬🇧 **United Kingdom** | 28-Day Maintenance Balance Rule (held for 28 consecutive days in bank) | **£1,334/mo** (London) / **£1,023/mo** (Outside) x 9 mos | 🔴 **Direct Visa Refusal**. Balance cannot drop below cutoff even for 1 single day. |")
+        msg_lines.append("| 🇺🇸 **United States** | Form I-20 Proof of Liquid Funds for 100% Year 1 tuition + living costs | **$35,000 – $65,000** (~₹29 – ₹54 Lakhs INR) | 🔴 **F-1 Visa Denial under Section 214(b)** for failure to show liquid proof of funds. |")
+        msg_lines.append("| 🇦🇺 **Australia** | Financial Capacity proof + Genuine Student (GS) clearance | **AUD $29,710 / yr** (~₹16.5 Lakhs INR) | 🔴 **Subclass 500 Visa Rejection** for financial capacity or GS shortfall. |")
+        msg_lines.append("")
+
         # Add final recommendation from report
         if rec_text.strip():
             msg_lines.append(rec_text.strip())
@@ -140,6 +151,16 @@ async def report_agent(state: AgentState) -> AgentState:
             message_parts.append("\n**📅 Timeline Highlights**")
             for t in timeline[:4]:
                 message_parts.append(f"• Month {t.get('month_offset', 0) + 1}: {t.get('milestone', '')} [{t.get('priority', '').upper()}]")
+        
+        message_parts.append("\n**🛡️ Mandatory Country Financial Regulations, Required Deposits & Visa Risks**\n")
+        message_parts.append("| Country | Mandatory Financial Regulation | Required Deposit Amount | Visa Consequences of Non-Compliance |")
+        message_parts.append("|---------|-------------------------------|-------------------------|-------------------------------------|")
+        message_parts.append("| 🇩🇪 **Germany** | Blocked Account (*Sperrkonto*) required prior to visa appointment | **€11,208 / yr** (~₹10 Lakhs INR) | 🔴 **Instant Student Visa Rejection**. Indian 12th Board pass-outs require 1-yr Studienkolleg + FSP. |")
+        message_parts.append("| 🇨🇦 **Canada** | Guaranteed Investment Certificate (GIC) + 1st Year Tuition paid upfront | **CAD $20,635** (~₹12.5 Lakhs) + 1st Yr Fee | 🔴 **Automatic Study Permit Refusal** under SDS & Non-SDS streams if GIC is unverified. |")
+        message_parts.append("| 🇬🇧 **United Kingdom** | 28-Day Maintenance Balance Rule (held for 28 consecutive days in bank) | **£1,334/mo** (London) / **£1,023/mo** (Outside) x 9 mos | 🔴 **Direct Visa Refusal**. Balance cannot drop below cutoff even for 1 single day. |")
+        message_parts.append("| 🇺🇸 **United States** | Form I-20 Proof of Liquid Funds for 100% Year 1 tuition + living costs | **$35,000 – $65,000** (~₹29 – ₹54 Lakhs INR) | 🔴 **F-1 Visa Denial under Section 214(b)** for failure to show liquid proof of funds. |")
+        message_parts.append("| 🇦🇺 **Australia** | Financial Capacity proof + Genuine Student (GS) clearance | **AUD $29,710 / yr** (~₹16.5 Lakhs INR) | 🔴 **Subclass 500 Visa Rejection** for financial capacity or GS shortfall. |")
+        
         message_parts.append("\n📄 Full PDF report saved to the **Reports** section.")
         message = "\n".join(message_parts)
 

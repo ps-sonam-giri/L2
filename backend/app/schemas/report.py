@@ -8,6 +8,7 @@ from pydantic import BaseModel, EmailStr, field_serializer
 class ReportGenerateRequest(BaseModel):
     session_id: str
     report_type: str = "full"
+    profile_type: Optional[str] = "undergraduate"
     send_email: bool = False
     email_recipient: Optional[EmailStr] = None
 

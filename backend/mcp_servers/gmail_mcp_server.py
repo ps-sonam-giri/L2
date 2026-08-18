@@ -326,6 +326,86 @@ async def execute_mcp_tool(request: MCPToolCallRequest):
         raise HTTPException(status_code=404, detail=f"Tool '{tool_name}' not found on Gmail MCP Server")
 
 
+class JSONRPCRequest(BaseModel):
+    jsonrpc: str = Field("2.0", description="JSON-RPC version")
+    id: Any = Field(None, description="Request identifier")
+    method: str = Field(..., description="MCP JSON-RPC method: 'initialize', 'tools/list', or 'tools/call'")
+    params: Dict[str, Any] = Field(default_factory=dict, description="Parameters for method execution")
+
+
+@app.post("/mcp")
+@app.post("/jsonrpc")
+async def handle_mcp_jsonrpc(req: JSONRPCRequest):
+    """Formal Model Context Protocol (MCP) JSON-RPC 2.0 handler for Gmail MCP Server."""
+    req_id = req.id if req.id is not None else 1
+
+    if req.method == "initialize":
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {"tools": {}},
+                "serverInfo": {
+                    "name": "EduPilot Gmail MCP Server",
+                    "version": "1.0.0",
+                },
+            },
+        }
+
+    if req.method == "tools/list":
+        tools_list = (await list_mcp_tools())["tools"]
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {"tools": tools_list},
+        }
+
+    if req.method == "tools/call":
+        tool_name = req.params.get("name") or req.params.get("tool")
+        arguments = req.params.get("arguments", {})
+        if not tool_name:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {"code": -32602, "message": "Missing tool name in params"},
+            }
+
+        try:
+            res = await execute_mcp_tool(MCPToolCallRequest(tool=tool_name, arguments=arguments))
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": str(res),
+                        }
+                    ],
+                    "raw": res,
+                },
+            }
+        except HTTPException as he:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {"code": -32603, "message": str(he.detail)},
+            }
+        except Exception as e:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {"code": -32603, "message": str(e)},
+            }
+
+    return {
+        "jsonrpc": "2.0",
+        "id": req_id,
+        "error": {"code": -32601, "message": f"Method '{req.method}' not found"},
+    }
+
+
 if __name__ == "__main__":
     print(f"Starting Custom Gmail MCP Server on http://localhost:{settings.mcp_gmail_server_port}...")
     uvicorn.run(app, host="0.0.0.0", port=settings.mcp_gmail_server_port)

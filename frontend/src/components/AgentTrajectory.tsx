@@ -9,6 +9,34 @@ interface TrajectoryProps {
   verifierCritique?: string
 }
 
+const AGENT_LABEL_MAP: Record<string, string> = {
+  profile_agent: '👤 Profile Agent',
+  university_agent: '🎓 University Agent',
+  search_universities: '🏛️ University Search Tool',
+  scholarship_agent: '🏆 Scholarship Agent',
+  search_scholarships: '💰 Scholarship Search Tool',
+  finance_agent: '💵 Financial Agent',
+  calculate_financial_breakdown: '📊 Cost Calculator Tool',
+  document_agent: '📄 Document Agent',
+  extract_transcript_data: '📋 Transcript Extractor Tool',
+  web_search_agent: '🌐 Web Search Agent',
+  tavily_search: '🔍 Tavily Web Search Tool',
+  send_email: '📧 Gmail Dispatch Tool',
+  report_agent: '📄 Report Agent',
+  verifier: '🛡️ Verifier Agent',
+  verifier_agent: '🛡️ Verifier Agent',
+  orchestrator_agent: '🤖 Orchestrator Agent',
+}
+
+function formatAgentLabel(step: string): string {
+  if (AGENT_LABEL_MAP[step]) return AGENT_LABEL_MAP[step]
+  if (step.startsWith('agent_turn_')) {
+    const num = step.replace('agent_turn_', '')
+    return `🤖 Agent Turn ${num}`
+  }
+  return step.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase())
+}
+
 export default function AgentTrajectory({
   agentsExecuted = [],
   reasoning,
@@ -61,15 +89,15 @@ export default function AgentTrajectory({
             {agentsExecuted.length > 0 && (
               <div>
                 <span className="font-semibold text-gray-600 flex items-center gap-1">
-                  <Wrench className="w-3.5 h-3.5" /> Turns & Tools Executed:
+                  <Wrench className="w-3.5 h-3.5" /> Agents & Tools Executed:
                 </span>
                 <div className="flex flex-wrap gap-1.5 mt-1">
                   {agentsExecuted.map((step, idx) => (
                     <span
                       key={idx}
-                      className="px-2 py-0.5 rounded bg-gray-100 text-gray-600 font-mono text-[11px] border border-gray-200"
+                      className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold text-[11px] border border-slate-200/80 shadow-2xs"
                     >
-                      {step}
+                      {formatAgentLabel(step)}
                     </span>
                   ))}
                 </div>

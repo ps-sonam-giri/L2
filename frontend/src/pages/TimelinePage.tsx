@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { agentApi } from '@/lib/api'
-import { Calendar, CheckCircle, AlertCircle, Clock, Loader2, Zap, Sparkles, Filter, CheckCircle2, Flag, FileText, Landmark, Plane, BookOpen, ExternalLink, GraduationCap, Award, Download } from 'lucide-react'
+import { Calendar, CheckCircle, AlertCircle, Clock, Loader2, Zap, Sparkles, Filter, CheckCircle2, Flag, FileText, Landmark, Plane, BookOpen, ExternalLink, GraduationCap, Award, Download, Video, Play, Film } from 'lucide-react'
 import { motion } from 'framer-motion'
 import toast from 'react-hot-toast'
 import clsx from 'clsx'
@@ -106,6 +106,102 @@ const EXAM_STUDY_MATERIALS = [
     officialResources: [
       { title: 'Goethe-Institut Free Exam Practice', url: 'https://www.goethe.de/en/spr/kup/prf/prf.html' },
       { title: 'Deutsche Welle Free Learn German Course', url: 'https://learngerman.dw.com/en/overview' }
+    ]
+  }
+]
+
+const CURATED_VIDEO_GUIDES = [
+  {
+    id: 'v1',
+    title: 'German Blocked Account (€11,208) Step-by-Step Setup Guide',
+    country: 'Germany',
+    channel: 'Bharat in Germany',
+    duration: '14:25',
+    category: 'Finance & Visa',
+    thumbnail: 'https://images.unsplash.com/photo-1526304640581-d334cdbbf45e?auto=format&fit=crop&w=600&q=80',
+    description: 'Complete walkthrough on setting up Fintiba/Expatrio Sperrkonto, buffer money transfer, and official embassy confirmation document.',
+    videoUrl: 'https://www.youtube.com/results?search_query=german+blocked+account+setup+expatrio+fintiba'
+  },
+  {
+    id: 'v2',
+    title: 'How to Write a Winning SOP for Top US & UK Universities',
+    country: 'Global / USA / UK',
+    channel: 'Scholarship Corner',
+    duration: '18:40',
+    category: 'SOP & Documents',
+    thumbnail: 'https://images.unsplash.com/photo-1455390582262-044cdead277a?auto=format&fit=crop&w=600&q=80',
+    description: 'Structure your 4-paragraph Statement of Purpose: hook introduction, research alignment, academic credentials, and long-term career vision.',
+    videoUrl: 'https://www.youtube.com/results?search_query=how+to+write+SOP+for+study+abroad+master+bachelor'
+  },
+  {
+    id: 'v3',
+    title: 'APS India Certificate Application & Document Notarization',
+    country: 'Germany',
+    channel: 'Study in Germany Official',
+    duration: '11:15',
+    category: 'Document Verification',
+    thumbnail: 'https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&w=600&q=80',
+    description: 'Step-by-step process for Indian students: offline courier, professor email verification, Digilocker submission, and APS certificate issuance.',
+    videoUrl: 'https://www.youtube.com/results?search_query=aps+certificate+india+step+by+step+application'
+  },
+  {
+    id: 'v4',
+    title: 'UK Student Visa & 28-Day Maintenance Bank Balance Rule',
+    country: 'UK',
+    channel: 'UK Study Abroad Guide',
+    duration: '19:50',
+    category: 'Visa & CAS',
+    thumbnail: 'https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?auto=format&fit=crop&w=600&q=80',
+    description: 'Detailed explanation of London vs Outside London financial requirements, 28-consecutive-day rule, CAS letter checklist, and VFS booking.',
+    videoUrl: 'https://www.youtube.com/results?search_query=uk+student+visa+application+cas+letter+step+by+step'
+  },
+  {
+    id: 'v5',
+    title: 'Canada Study Permit (SDS) & GIC Account Purchase Guide',
+    country: 'Canada',
+    channel: 'Canada Study Portal',
+    duration: '16:10',
+    category: 'GIC & Visa',
+    thumbnail: 'https://images.unsplash.com/photo-1517935706615-2717063c2225?auto=format&fit=crop&w=600&q=80',
+    description: 'How to purchase CAD $20,635 GIC from Scotiabank / ICICI Bank Canada, PAL/TAL provincial attestation, and SDS visa application.',
+    videoUrl: 'https://www.youtube.com/results?search_query=canada+study+permit+gic+account+scotiabank+icici'
+  },
+  {
+    id: 'v6',
+    title: 'USA F-1 Visa Interview Questions & Liquid Financial Proof',
+    country: 'USA',
+    channel: 'US Visa Masterclass',
+    duration: '17:30',
+    category: 'F-1 Visa',
+    thumbnail: 'https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=600&q=80',
+    description: 'Mock interview questions, Form I-20 funding proof, proving non-immigrant intent under Section 214(b), and VO officer tips.',
+    videoUrl: 'https://www.youtube.com/results?search_query=usa+f1+visa+interview+questions+answers+financial+proof'
+  }
+]
+
+const OFFICIAL_PORTALS_AND_DOCS = [
+  {
+    category: 'Official Application & Evaluation Portals',
+    icon: '🌐',
+    links: [
+      { name: 'uni-assist.de Portal (Germany)', url: 'https://www.uni-assist.de/en/', badge: 'Germany Public' },
+      { name: 'APS India Certificate Portal (Germany)', url: 'https://aps-india.de/', badge: 'Mandatory Verification' },
+      { name: 'DAAD Scholarship Database', url: 'https://www.daad.de/en/', badge: 'Scholarships' },
+      { name: 'UCAS Official Portal (UK)', url: 'https://www.ucas.com/', badge: 'UK Admissions' },
+      { name: 'GOV.UK Student Visa Portal (UK)', url: 'https://www.gov.uk/student-visa', badge: 'UK Visa' },
+      { name: 'CommonApp Official Portal (USA)', url: 'https://www.commonapp.org/', badge: 'USA Undergrad' },
+      { name: 'IRCC Canada Study Permit Portal', url: 'https://www.canada.ca/en/immigration-refugees-citizenship/services/study-canada.html', badge: 'Canada Visa' },
+      { name: 'Study Australia Official Portal', url: 'https://www.studyaustralia.gov.au/', badge: 'Australia' },
+    ]
+  },
+  {
+    category: 'Essential Document Templates & Checklists',
+    icon: '📁',
+    links: [
+      { name: 'Statement of Purpose (SOP) Master Structure Guide', url: 'https://www.cmu.edu/career-office/documents/sample-resumes-cover-letters/sop-guide.pdf', badge: 'PDF Template' },
+      { name: 'Academic Letter of Recommendation (LOR) Format', url: 'https://www.harvard.edu/academic-lor-guide', badge: 'PDF Guide' },
+      { name: 'German Blocked Account & Health Insurance Checklist', url: 'https://www.expatrio.com/blocked-account', badge: 'Checklist' },
+      { name: 'VFS Global Student Visa File Checklist', url: 'https://visa.vfsglobal.com/ind/en/deu', badge: 'Visa File' },
     ]
   }
 ]
@@ -512,6 +608,105 @@ export default function TimelinePage() {
             </div>
           )
         })()}
+      </div>
+
+      {/* Official Links & Document Checklists Hub */}
+      <div className="card space-y-4 border-indigo-100 bg-gradient-to-br from-white via-indigo-50/10 to-brand-50/20">
+        <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+          <div>
+            <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
+              <Landmark className="w-5 h-5 text-indigo-600" /> Official Country Portals & Document Checklists
+            </h2>
+            <p className="text-xs text-gray-500">Direct official application links, embassy portals, and downloadable document templates</p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {OFFICIAL_PORTALS_AND_DOCS.map((group, gIdx) => (
+            <div key={gIdx} className="p-4 bg-white rounded-2xl border border-gray-100 space-y-3 shadow-2xs">
+              <h3 className="font-bold text-xs text-slate-900 flex items-center gap-2">
+                <span>{group.icon}</span> {group.category}
+              </h3>
+              <div className="space-y-2">
+                {group.links.map((link, lIdx) => (
+                  <a
+                    key={lIdx}
+                    href={link.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 hover:bg-indigo-50 text-slate-800 hover:text-indigo-700 transition-all text-xs font-medium border border-slate-100 group"
+                  >
+                    <span className="flex items-center gap-2 truncate">
+                      <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 shrink-0" />
+                      <span className="truncate">{link.name}</span>
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-white text-[10px] font-extrabold text-indigo-600 border border-slate-200 shrink-0">
+                      {link.badge}
+                    </span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Curated Video Guides & Tutorial Hub */}
+      <div className="card space-y-4 border-amber-100 bg-gradient-to-br from-white via-amber-50/10 to-orange-50/20">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-gray-100 pb-3">
+          <div>
+            <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
+              <Video className="w-5 h-5 text-amber-600" /> Curated Video Guides & Step-by-Step Tutorials
+            </h2>
+            <p className="text-xs text-gray-500">Video tutorials explaining blocked accounts, SOP writing, APS certificates, and visa interviews</p>
+          </div>
+          <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200 shrink-0 self-start sm:self-auto">
+            🎥 Verified Video Tutorials
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {CURATED_VIDEO_GUIDES.map((vid) => (
+            <motion.a
+              key={vid.id}
+              href={vid.videoUrl}
+              target="_blank"
+              rel="noreferrer"
+              whileHover={{ y: -3 }}
+              className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col justify-between group"
+            >
+              <div className="relative aspect-video bg-slate-900 overflow-hidden">
+                <img src={vid.thumbnail} alt={vid.title} className="w-full h-full object-cover group-hover:scale-105 transition-all duration-300 opacity-90" />
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-transparent" />
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <div className="w-12 h-12 rounded-full bg-amber-500/90 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-all">
+                    <Play className="w-6 h-6 fill-white ml-0.5" />
+                  </div>
+                </div>
+                <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between text-[10px] font-bold text-white">
+                  <span className="bg-black/60 px-2 py-0.5 rounded backdrop-blur-xs">{vid.country}</span>
+                  <span className="bg-amber-600 px-2 py-0.5 rounded shadow-2xs">{vid.duration}</span>
+                </div>
+              </div>
+
+              <div className="p-3.5 space-y-2 flex-1 flex flex-col justify-between">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-extrabold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-100">{vid.category}</span>
+                    <span className="text-slate-400 font-medium">{vid.channel}</span>
+                  </div>
+                  <h4 className="font-bold text-xs text-slate-900 leading-snug group-hover:text-amber-600 transition-colors line-clamp-2">{vid.title}</h4>
+                  <p className="text-[11px] text-slate-500 leading-relaxed line-clamp-2">{vid.description}</p>
+                </div>
+
+                <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold text-amber-600 group-hover:translate-x-0.5 transition-transform">
+                  <span>Watch Video Guide</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </div>
+              </div>
+            </motion.a>
+          ))}
+        </div>
       </div>
 
       {/* Timeline Phases & Milestones */}

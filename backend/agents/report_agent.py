@@ -133,6 +133,10 @@ async def report_agent(state: AgentState) -> AgentState:
             msg_lines.append(rec_text.strip())
 
         msg_lines.append("\n📄 Full PDF report saved to the **Reports** section.")
+        msg_lines.append("\n---\n### 📅 Your Personalized Study Abroad Roadmap is Ready!")
+        msg_lines.append("Your custom application intake timeline, required document checklists, official portal links, and video guides are ready in your Timeline section.\n")
+        msg_lines.append("👉 **[Click Here to Navigate to Your Interactive Timeline & Video Hub ➔](/timeline)**")
+        msg_lines.append("---\n")
         message = "\n".join(msg_lines)
 
     else:
@@ -162,6 +166,10 @@ async def report_agent(state: AgentState) -> AgentState:
         message_parts.append("| 🇦🇺 **Australia** | Financial Capacity proof + Genuine Student (GS) clearance | **AUD $29,710 / yr** (~₹16.5 Lakhs INR) | 🔴 **Subclass 500 Visa Rejection** for financial capacity or GS shortfall. |")
         
         message_parts.append("\n📄 Full PDF report saved to the **Reports** section.")
+        message_parts.append("\n---\n### 📅 Your Personalized Study Abroad Roadmap is Ready!")
+        message_parts.append("Your custom application intake timeline, required document checklists, official portal links, and video guides are ready in your Timeline section.\n")
+        message_parts.append("👉 **[Click Here to Navigate to Your Interactive Timeline & Video Hub ➔](/timeline)**")
+        message_parts.append("---\n")
         message = "\n".join(message_parts)
 
     return {

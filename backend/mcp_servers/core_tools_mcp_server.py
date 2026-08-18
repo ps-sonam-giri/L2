@@ -42,6 +42,13 @@ class MCPToolCallRequest(BaseModel):
     arguments: Dict[str, Any] = Field(default_factory=dict, description="Arguments for tool execution")
 
 
+class JSONRPCRequest(BaseModel):
+    jsonrpc: str = Field("2.0", description="JSON-RPC version")
+    id: Any = Field(None, description="Request identifier")
+    method: str = Field(..., description="MCP JSON-RPC method: 'initialize', 'tools/list', or 'tools/call'")
+    params: Dict[str, Any] = Field(default_factory=dict, description="Parameters for method execution")
+
+
 @app.get("/health")
 async def health_check():
     return {
@@ -49,6 +56,7 @@ async def health_check():
         "server": "EduPilot Core Tools MCP Server",
         "port": settings.mcp_postgres_server_port,
         "tools_count": len(get_tool_schemas()),
+        "protocol": "Model Context Protocol JSON-RPC 2.0 / HTTP",
     }
 
 
@@ -61,11 +69,70 @@ async def list_mcp_tools():
 
 @app.post("/tools/call")
 async def call_mcp_tool(request: MCPToolCallRequest):
-    """Executes core tool via MCP protocol endpoint."""
+    """Executes core tool via REST endpoint."""
     result = await execute_tool(request.tool, request.arguments)
     if isinstance(result, dict) and "error" in result:
         raise HTTPException(status_code=400, detail=result["error"])
     return result
+
+
+@app.post("/mcp")
+@app.post("/jsonrpc")
+async def handle_mcp_jsonrpc(req: JSONRPCRequest):
+    """Formal Model Context Protocol (MCP) JSON-RPC 2.0 handler."""
+    req_id = req.id if req.id is not None else 1
+
+    if req.method == "initialize":
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {"tools": {}},
+                "serverInfo": {
+                    "name": "EduPilot Core Tools MCP Server",
+                    "version": "1.0.0",
+                },
+            },
+        }
+
+    if req.method == "tools/list":
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {"tools": get_tool_schemas()},
+        }
+
+    if req.method == "tools/call":
+        tool_name = req.params.get("name") or req.params.get("tool")
+        arguments = req.params.get("arguments", {})
+        if not tool_name:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {"code": -32602, "message": "Missing tool name in params"},
+            }
+
+        res = await execute_tool(tool_name, arguments)
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {
+                "content": [
+                    {
+                        "type": "text",
+                        "text": res if isinstance(res, str) else str(res),
+                    }
+                ],
+                "raw": res,
+            },
+        }
+
+    return {
+        "jsonrpc": "2.0",
+        "id": req_id,
+        "error": {"code": -32601, "message": f"Method '{req.method}' not found"},
+    }
 
 
 if __name__ == "__main__":

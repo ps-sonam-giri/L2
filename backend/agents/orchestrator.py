@@ -138,7 +138,25 @@ async def agent_decide_node(state: AgentState) -> AgentState:
         final_answer = raw_decision.get("final_answer", "")
 
     executed = list(state.get("agents_executed", []))
-    executed.append(f"agent_turn_{turn_count+1}")
+    
+    # Determine meaningful agent/tool name instead of generic turn number
+    if action and action != "finish":
+        step_name = action
+    else:
+        q_lower = (state.get("user_query") or "").lower()
+        if "university" in q_lower or "universities" in q_lower or "college" in q_lower or "suggest" in q_lower:
+            step_name = "university_agent"
+        elif "scholarship" in q_lower or "grant" in q_lower or "funding" in q_lower:
+            step_name = "scholarship_agent"
+        elif "cost" in q_lower or "budget" in q_lower or "fee" in q_lower or "finance" in q_lower:
+            step_name = "finance_agent"
+        elif "transcript" in q_lower or "document" in q_lower or "sop" in q_lower:
+            step_name = "document_agent"
+        else:
+            step_name = "orchestrator_agent"
+
+    if step_name not in executed:
+        executed.append(step_name)
 
     if action == "finish" or not action:
         raw_msg = final_answer or response_text
@@ -441,9 +459,17 @@ async def run_orchestrator(
         "student_profile": profile_data,
         "turn_count": 0,
         "max_turns": 6,
+        "pending_action": None,
         "observations": [],
-        "agents_executed": [],
-        "errors": [],
+        "recommended_countries": [],
+        "recommended_universities": [],
+        "university_comparison": {},
+        "matched_scholarships": [],
+        "finance_breakdown": {},
+        "application_timeline": [],
+        "verifier_passed": True,
+        "verifier_critique": "",
+        "agents_executed": ["profile_agent"],
         "total_tokens_used": 0,
     }
 

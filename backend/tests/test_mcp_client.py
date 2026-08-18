@@ -33,12 +33,16 @@ async def test_mcp_client_call_dispatch():
 
     mock_resp = MagicMock()
     mock_resp.status_code = 200
-    mock_resp.json.return_value = {"status": "success", "message": "Dispatched"}
+    mock_resp.json.return_value = {
+        "jsonrpc": "2.0",
+        "id": 100,
+        "result": {"raw": {"status": "success", "message": "Dispatched"}}
+    }
 
     with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=mock_resp):
         result = await client.call_mcp_tool("send_email", {"to": "test@example.com"})
         assert result is not None
-        assert result.get("protocol") == "mcp"
+        assert "mcp" in result.get("protocol", "")
         assert result.get("observation", {}).get("status") == "success"
 
 

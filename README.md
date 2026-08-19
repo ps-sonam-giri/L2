@@ -147,13 +147,29 @@ EduPilot AI leverages two standalone MCP Servers:
 
 ## 🚀 Quick Start Instructions
 
-### 1. One-Click Automated Start
-Launch all 4 services with a single PowerShell script:
+### 1. Environment Setup (Clean Machine)
+
+#### Backend Setup
+```powershell
+cd backend
+python -m venv venv
+.\venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+#### Frontend Setup
+```powershell
+cd frontend
+npm install
+```
+
+### 2. One-Click Automated Start
+Launch all services with a single PowerShell script:
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\start.ps1
 ```
 
-### 2. Manual Startup
+### 3. Manual Startup
 
 #### Step 1: Verify PostgreSQL
 Ensure PostgreSQL is running locally on port 5432 with database `edupilot_db`.
@@ -184,6 +200,13 @@ cd backend
 cd frontend
 npm run dev
 ```
+
+#### Step 6: Run Pytest Test Suite
+```powershell
+cd backend
+.\venv\Scripts\python.exe -m pytest -v
+```
+
 
 ---
 

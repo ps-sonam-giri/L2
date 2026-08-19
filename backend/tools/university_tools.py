@@ -14,10 +14,10 @@ from app.models.country import Country
 
 class UniversitySearchInput(BaseModel):
     country: Optional[str] = Field(None, description="Target country name, e.g., 'Germany', 'USA', 'UK', 'Canada'")
-    max_tuition_usd: Optional[float] = Field(None, description="Maximum tuition budget in USD per year")
-    min_cgpa: Optional[float] = Field(None, description="Student's CGPA out of 10.0 scale")
+    max_tuition_usd: Optional[float] = Field(None, ge=0.0, description="Maximum tuition budget in USD per year")
+    min_cgpa: Optional[float] = Field(None, ge=0.0, le=10.0, description="Student's CGPA out of 10.0 scale")
     course_interest: Optional[str] = Field(None, description="Field of study or program interest, e.g., 'Computer Science'")
-    limit: int = Field(5, description="Number of results to return (max 10)")
+    limit: int = Field(5, ge=1, le=20, description="Number of results to return (max 20)")
 
 
 async def search_universities_tool(
@@ -32,10 +32,12 @@ async def search_universities_tool(
     """
     from tools.tavily_tools import search_tavily_web
 
-    target_country = country or "Germany"
+    target_country = country if (country and country.strip()) else "global top destinations"
     query = f"top universities for {course_interest or 'Computer Science'} in {target_country} QS rank tuition fees 2025 2026"
     if max_tuition_usd:
         query += f" tuition under {max_tuition_usd} USD"
+    if min_cgpa:
+        query += f" minimum CGPA requirement {min_cgpa}"
 
     res = await search_tavily_web(query=query, max_results=min(limit, 10))
 
@@ -44,7 +46,7 @@ async def search_universities_tool(
         for r in res.get("results", []):
             results.append({
                 "name": r.get("title", "University Result"),
-                "country": target_country,
+                "country": country or "International",
                 "content_snippet": r.get("content", "")[:300],
                 "url": r.get("url"),
                 "source": "Tavily Live Web Engine",
@@ -52,3 +54,4 @@ async def search_universities_tool(
         return results
 
     return [{"error": "Tavily live search failed"}]
+

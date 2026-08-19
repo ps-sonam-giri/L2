@@ -83,19 +83,19 @@ Format B (Finish & Output Final Answer):
 
 async def agent_decide_node(state: AgentState) -> AgentState:
     """
-    ReAct Agent Reasoning Step.
-    Analyses accumulated observations and decides next Tool Action or Finish.
+    Decides the next action to perform using LLM reasoning (ReAct loop).
+    Returns updated state with pending_action or final message.
     """
     query = state.get("user_query", "")
-    profile = state.get("student_profile", {})
-    observations = state.get("observations", [])
-    critique = state.get("verifier_critique", "")
+    profile = dict(state.get("user_profile") or {})
+    observations = list(state.get("observations", []))
     turn_count = state.get("turn_count", 0)
+    critique = state.get("verifier_critique")
 
-    profile = dict(state.get("student_profile", {}))
-    profile_type = profile.get("profile_type", "undergraduate")
-    if profile_type == "undergraduate":
-        for f in ["cgpa", "cgpa_scale", "degree", "specialization", "backlogs", "gre_score", "gmat_score"]:
+    # Sanitize profile fields based on degree goal
+    degree_goal = (profile.get("target_degree") or "").lower()
+    if "bachelor" in degree_goal or "undergrad" in degree_goal or "btech" in degree_goal or "bs" in degree_goal:
+        for f in ["undergrad_major", "cgpa", "cgpa_scale", "backlogs_count", "gre_score", "gmat_score", "work_experience_years"]:
             profile.pop(f, None)
     else:
         for f in ["class_12_percentage", "class_12_stream", "class_10_percentage", "sat_score", "act_score"]:
@@ -122,6 +122,24 @@ async def agent_decide_node(state: AgentState) -> AgentState:
     )
 
     response_text, tokens = await ainvoke_llm(prompt, fast=(turn_count > 0))
+
+    executed = list(state.get("agents_executed", []))
+    if "orchestrator_agent" not in executed:
+        executed.append("orchestrator_agent")
+
+    # Fail closed on LLM transport errors
+    if not response_text or response_text.startswith("[LLM unavailable"):
+        return {
+            **state,
+            "turn_count": turn_count + 1,
+            "current_thought": "LLM execution failed or returned unavailable error.",
+            "pending_action": None,
+            "message": "⚠️ **Service Notice**: AI model provider is currently unreachable. Please verify your API key or network connection.",
+            "agents_executed": executed,
+            "total_tokens_used": state.get("total_tokens_used", 0) + tokens,
+            "verifier_passed": False,
+        }
+
     raw_decision = extract_json_from_response(response_text)
 
     # Pydantic Decision Model Validation
@@ -132,33 +150,31 @@ async def agent_decide_node(state: AgentState) -> AgentState:
         action_input = validated_decision.action_input
         final_answer = validated_decision.final_answer or ""
     except Exception as e:
+        # Fail-closed fallback: require explicit action in raw_decision or fail cleanly
         thought = raw_decision.get("thought", "Deciding next step.")
-        action = raw_decision.get("action", "finish")
+        action = raw_decision.get("action")
         action_input = raw_decision.get("action_input", {})
         final_answer = raw_decision.get("final_answer", "")
 
-    executed = list(state.get("agents_executed", []))
-    
-    # Determine meaningful agent/tool name instead of generic turn number
-    if action and action != "finish":
-        step_name = action
-    else:
-        q_lower = (state.get("user_query") or "").lower()
-        if "university" in q_lower or "universities" in q_lower or "college" in q_lower or "suggest" in q_lower:
-            step_name = "university_agent"
-        elif "scholarship" in q_lower or "grant" in q_lower or "funding" in q_lower:
-            step_name = "scholarship_agent"
-        elif "cost" in q_lower or "budget" in q_lower or "fee" in q_lower or "finance" in q_lower:
-            step_name = "finance_agent"
-        elif "transcript" in q_lower or "document" in q_lower or "sop" in q_lower:
-            step_name = "document_agent"
-        else:
-            step_name = "orchestrator_agent"
+        if not action or action not in [t["name"] for t in get_tool_schemas()] + ["finish"]:
+            if final_answer and len(final_answer.strip()) > 20:
+                action = "finish"
+            else:
+                action = "error"
 
-    if step_name not in executed:
-        executed.append(step_name)
+    if action == "error":
+        return {
+            **state,
+            "turn_count": turn_count + 1,
+            "current_thought": "Failed to parse structured action from model.",
+            "pending_action": None,
+            "message": f"⚠️ **Execution Error**: The model generated an invalid action schema. Response preview: `{response_text[:200]}`",
+            "agents_executed": executed,
+            "total_tokens_used": state.get("total_tokens_used", 0) + tokens,
+            "verifier_passed": False,
+        }
 
-    if action == "finish" or not action:
+    if action == "finish":
         raw_msg = final_answer or response_text
 
         # Compute RAG Evaluation Metrics (Answer Relevancy & Faithfulness)
@@ -212,6 +228,10 @@ async def tool_execute_node(state: AgentState) -> AgentState:
     tool_name = pending["tool"]
     tool_args = pending.get("args", {})
 
+    executed = list(state.get("agents_executed", []))
+    if tool_name not in executed:
+        executed.append(tool_name)
+
     # Execute tool
     result = await execute_tool(tool_name, tool_args)
 
@@ -220,7 +240,7 @@ async def tool_execute_node(state: AgentState) -> AgentState:
 
     # Extract structured results into state domains if applicable
     obs_data = result.get("observation", [])
-    updated_state = {**state, "observations": observations, "pending_action": None}
+    updated_state = {**state, "observations": observations, "pending_action": None, "agents_executed": executed}
 
     if tool_name == "search_universities" and isinstance(obs_data, list):
         updated_state["recommended_universities"] = obs_data

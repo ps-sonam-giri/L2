@@ -204,7 +204,10 @@ async def verifier_node(
         ""
     )
 
+    observed_names, observed_urls = _extract_observed_names_and_urls(observations)
+
     violations: List[str] = []
+
 
     # ========================================================
     # STUDENT PROFILE
@@ -333,34 +336,26 @@ async def verifier_node(
         # ----------------------------------------------------
 
         tavily_ran = any(
-            obs.get("tool") == "tavily_search"
+            obs.get("tool") in ["tavily_search", "search_universities", "search_scholarships"]
             for obs in observations
         )
 
-        if tavily_ran:
-
+        if tavily_ran and observed_urls:
             has_citations = any(
+                url in candidate_message.lower() for url in observed_urls
+            ) or any(
                 citation in candidate_message
-                for citation in [
-                    "http://",
-                    "https://",
-                    "[Source:",
-                    "[Apply",
-                    "[Website",
-                ]
+                for citation in ["http://", "https://", "[Source:", "[Apply", "[Website"]
             )
 
-            if (
-                not has_citations
-                and len(candidate_message) > 50
-            ):
-
+            if not has_citations and len(candidate_message) > 50:
                 violations.append(
                     "Citation Requirement: Web search facts "
                     "are included in the message, but inline "
                     "claim-level citations "
-                    "([Source: Domain](URL)) are missing."
+                    "([Source: Domain](URL)) matching observed URLs are missing."
                 )
+
 
         # ====================================================
         # 4. TARGET COUNTRY EXCLUSIVITY

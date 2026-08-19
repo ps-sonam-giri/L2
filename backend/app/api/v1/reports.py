@@ -159,11 +159,11 @@ async def download_report(
     current_user: User = Depends(get_current_active_user),
 ):
     result = await db.execute(
-        select(Report).where(Report.id == report_id)
+        select(Report).where(Report.id == report_id, Report.user_id == current_user.id)
     )
     report = result.scalar_one_or_none()
     if not report:
-        raise HTTPException(status_code=404, detail="Report not found")
+        raise HTTPException(status_code=404, detail="Report not found or access denied")
     
     # If PDF is not on disk yet, generate it on the fly!
     if not report.pdf_path or not Path(report.pdf_path).exists():
@@ -196,11 +196,11 @@ async def send_report_email_endpoint(
     Send report via Gmail MCP or SMTP to user's email address.
     """
     result = await db.execute(
-        select(Report).where(Report.id == payload.report_id)
+        select(Report).where(Report.id == payload.report_id, Report.user_id == current_user.id)
     )
     report = result.scalar_one_or_none()
     if not report:
-        raise HTTPException(status_code=404, detail="Report not found")
+        raise HTTPException(status_code=404, detail="Report not found or access denied")
 
     client = GmailMCPClient()
     success = await client.send_report_email(
@@ -213,6 +213,7 @@ async def send_report_email_endpoint(
 
     if success:
         report.email_sent = True
+
         report.email_sent_at = datetime.now(timezone.utc)
         report.email_recipient = str(payload.recipient)
         await db.commit()

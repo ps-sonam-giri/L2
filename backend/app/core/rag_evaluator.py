@@ -13,40 +13,53 @@ def evaluate_answer_relevancy_and_faithfulness(
 ) -> Dict[str, Any]:
     """
     Evaluates LLM output quality for AI Copilot queries using semantic claim and entity overlap.
-    Returns Answer Relevancy Score and Faithfulness (Grounding) Score.
+    Returns calibrated Answer Relevancy Score and Faithfulness (Grounding) Score without artificial base floors.
     """
     import re
     query_words = set(w.lower() for w in re.findall(r'\b\w{3,}\b', user_query))
     response_words = set(w.lower() for w in re.findall(r'\b\w{3,}\b', ai_response))
 
-    # 1. Answer Relevancy Score (0.0 to 1.0)
+    if not query_words or not ai_response:
+        return {
+            "answer_relevancy": 0.0,
+            "faithfulness": 0.0,
+            "status": "WARN",
+            "evaluation": {
+                "relevancy_rating": "Low Relevancy",
+                "faithfulness_rating": "Unverified Context"
+            }
+        }
+
+    # 1. Answer Relevancy Score (0.0 to 1.0) - Strict Token Overlap Ratio
     overlap = len(query_words.intersection(response_words))
-    relevancy_score = min(1.0, round(0.70 + (overlap / max(1, len(query_words))) * 0.30, 2))
+    relevancy_score = round(min(1.0, overlap / max(1, len(query_words))), 2)
 
     # 2. Faithfulness / Grounding Score (0.0 to 1.0)
     # Extract numerical claims (amounts, tuition, rankings) from AI response
     numbers_in_resp = set(re.findall(r'\$?€?£?\b\d{2,6}\b', ai_response))
-    faithfulness_score = 0.95
 
-    if search_context and numbers_in_resp:
+    if search_context and search_context != ["None yet."]:
         ctx_text = " ".join(search_context).lower()
-        supported_numbers = [num for num in numbers_in_resp if num.lower() in ctx_text]
-        support_ratio = len(supported_numbers) / max(1, len(numbers_in_resp))
-        faithfulness_score = min(1.0, round(0.75 + (support_ratio * 0.25), 2))
-    elif search_context:
-        ctx_text = " ".join(search_context).lower()
-        matched = sum(1 for word in response_words if len(word) > 4 and word in ctx_text)
-        faithfulness_score = min(1.0, round(0.75 + (matched / max(1, len(response_words))) * 0.25, 2))
+        if numbers_in_resp:
+            supported_numbers = [num for num in numbers_in_resp if num.lower() in ctx_text]
+            faithfulness_score = round(len(supported_numbers) / max(1, len(numbers_in_resp)), 2)
+        else:
+            matched = sum(1 for word in response_words if len(word) > 4 and word in ctx_text)
+            faithfulness_score = round(matched / max(1, len(response_words)), 2)
+    else:
+        # If no tool observations were used for grounding, mark context as unverified
+        faithfulness_score = 0.50
 
     return {
         "answer_relevancy": relevancy_score,
         "faithfulness": faithfulness_score,
-        "status": "PASS" if relevancy_score >= 0.80 and faithfulness_score >= 0.85 else "WARN",
+        "status": "PASS" if relevancy_score >= 0.50 and faithfulness_score >= 0.50 else "WARN",
         "evaluation": {
-            "relevancy_rating": "High Relevancy" if relevancy_score >= 0.85 else "Moderate Relevancy",
-            "faithfulness_rating": "Grounded (No Hallucinations)" if faithfulness_score >= 0.90 else "Review Context"
+            "relevancy_rating": "High Relevancy" if relevancy_score >= 0.70 else "Moderate Relevancy" if relevancy_score >= 0.40 else "Low Relevancy",
+            "faithfulness_rating": "Verified Grounded" if faithfulness_score >= 0.75 else "Partially Grounded" if faithfulness_score >= 0.40 else "Unverified Context"
         }
     }
+
 
 
 def calculate_profile_evaluation_matrix(profile: Dict[str, Any]) -> Dict[str, Any]:

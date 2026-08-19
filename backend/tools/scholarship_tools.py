@@ -13,9 +13,9 @@ from app.models.scholarship import Scholarship
 
 class ScholarshipSearchInput(BaseModel):
     country: Optional[str] = Field(None, description="Target country or 'All'")
-    cgpa: Optional[float] = Field(None, description="Student's CGPA score out of 10")
+    cgpa: Optional[float] = Field(None, ge=0.0, le=10.0, description="Student's CGPA score out of 10")
     nationality: str = Field("India", description="Student's nationality")
-    limit: int = Field(5, description="Maximum scholarships to return")
+    limit: int = Field(5, ge=1, le=20, description="Maximum scholarships to return (max 20)")
 
 
 async def search_scholarships_tool(
@@ -29,8 +29,11 @@ async def search_scholarships_tool(
     """
     from tools.tavily_tools import search_tavily_web
 
-    target_country = country or "Germany"
+    target_country = country if (country and country.strip()) else "international destinations"
     query = f"scholarships for {nationality} students in {target_country} 2025 2026 eligibility application deadline"
+    if cgpa:
+        query += f" CGPA {cgpa}"
+
     res = await search_tavily_web(query=query, max_results=min(limit, 10))
 
     if res.get("status") == "success":
@@ -38,7 +41,7 @@ async def search_scholarships_tool(
         for r in res.get("results", []):
             results.append({
                 "name": r.get("title", "Scholarship Result"),
-                "country": target_country,
+                "country": country or "Global",
                 "content_snippet": r.get("content", "")[:300],
                 "url": r.get("url"),
                 "source": "Tavily Live Web Engine",
@@ -46,3 +49,4 @@ async def search_scholarships_tool(
         return results
 
     return [{"error": "Tavily scholarship search failed"}]
+

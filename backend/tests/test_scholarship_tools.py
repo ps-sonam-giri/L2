@@ -1,0 +1,39 @@
+"""
+Unit tests for Scholarship Search Tool validation and search execution.
+"""
+
+import pytest
+from unittest.mock import AsyncMock, patch
+from tools.scholarship_tools import ScholarshipSearchInput, search_scholarships_tool
+
+
+def test_scholarship_search_input_validation():
+    # Valid input
+    inp = ScholarshipSearchInput(country="UK", cgpa=8.0, nationality="India", limit=5)
+    assert inp.country == "UK"
+    assert inp.cgpa == 8.0
+
+    # Invalid CGPA (out of bounds)
+    with pytest.raises(Exception):
+        ScholarshipSearchInput(cgpa=12.0)
+
+
+@pytest.mark.asyncio
+async def test_search_scholarships_tool_execution():
+    mock_tavily_resp = {
+        "status": "success",
+        "results": [
+            {
+                "title": "DAAD Master Studies Scholarship",
+                "content": "Full scholarship for international master students in Germany.",
+                "url": "https://www.daad.de",
+            }
+        ],
+    }
+
+    with patch("tools.tavily_tools.search_tavily_web", new_callable=AsyncMock, return_value=mock_tavily_resp):
+        res = await search_scholarships_tool(country="Germany", cgpa=8.5, nationality="India")
+        assert isinstance(res, list)
+        assert len(res) == 1
+        assert res[0]["name"] == "DAAD Master Studies Scholarship"
+        assert res[0]["url"] == "https://www.daad.de"

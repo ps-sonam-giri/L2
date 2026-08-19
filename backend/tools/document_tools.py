@@ -1,10 +1,21 @@
-"""
-Academic Transcript Document OCR & Extraction Tool.
-"""
-
+import os
 import re
+from pathlib import Path
 from typing import Any, Dict
 from pydantic import BaseModel, Field
+
+
+def sanitize_document_path(file_path: str) -> Path:
+    """Sanitize and validate document path against path traversal vulnerabilities."""
+    path_obj = Path(file_path).resolve()
+    backend_dir = Path(__file__).resolve().parent.parent
+    uploads_dir = (backend_dir / "uploads").resolve()
+    uploads_dir.mkdir(parents=True, exist_ok=True)
+
+    # Path must reside within backend directory or uploads folder
+    if not (str(path_obj).startswith(str(backend_dir)) or str(path_obj).startswith(str(uploads_dir))):
+        raise ValueError(f"Path traversal security block: Access to '{file_path}' is denied.")
+    return path_obj
 
 
 class TranscriptExtractionInput(BaseModel):
@@ -16,13 +27,18 @@ async def extract_transcript_data_tool(file_path: str) -> Dict[str, Any]:
     Extract CGPA, IELTS scores, degree, backlogs, and academic profile from uploaded transcript file.
     """
     try:
+        safe_path = sanitize_document_path(file_path)
+        if not safe_path.exists():
+            return {"error": f"File not found: '{file_path}'"}
+
         import pypdf
-        reader = pypdf.PdfReader(file_path)
+        reader = pypdf.PdfReader(str(safe_path))
         text = ""
         for page in reader.pages:
             text += page.extract_text() or ""
     except Exception as e:
         return {"error": f"Failed to parse document PDF: {str(e)}"}
+
 
     text_upper = text.upper()
 

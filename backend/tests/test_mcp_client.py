@@ -15,12 +15,16 @@ async def test_mcp_client_discovery():
     mock_resp = MagicMock()
     mock_resp.status_code = 200
     mock_resp.json.return_value = {
-        "tools": [
-            {"name": "send_email", "description": "Send email via Gmail MCP"}
-        ]
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+            "tools": [
+                {"name": "send_email", "description": "Send email via Gmail MCP"}
+            ]
+        }
     }
 
-    with patch("httpx.AsyncClient.get", new_callable=AsyncMock, return_value=mock_resp):
+    with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=mock_resp):
         tools = await client.discover_tools()
         assert "send_email" in tools
         assert client._tool_to_server_map.get("send_email") == "http://localhost:8001"

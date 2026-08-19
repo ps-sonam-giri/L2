@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.config import settings
-from tools.registry import get_tool_schemas, execute_tool
+from tools.registry import get_tool_schemas, execute_local_tool
 
 app = FastAPI(
     title="EduPilot Core Tools MCP Server",
@@ -54,7 +54,7 @@ async def health_check():
     return {
         "status": "active",
         "server": "EduPilot Core Tools MCP Server",
-        "port": settings.mcp_postgres_server_port,
+        "port": getattr(settings, "mcp_postgres_server_port", 8003),
         "tools_count": len(get_tool_schemas()),
         "protocol": "Model Context Protocol JSON-RPC 2.0 / HTTP",
     }
@@ -70,7 +70,7 @@ async def list_mcp_tools():
 @app.post("/tools/call")
 async def call_mcp_tool(request: MCPToolCallRequest):
     """Executes core tool via REST endpoint."""
-    result = await execute_tool(request.tool, request.arguments)
+    result = await execute_local_tool(request.tool, request.arguments)
     if isinstance(result, dict) and "error" in result:
         raise HTTPException(status_code=400, detail=result["error"])
     return result
@@ -113,7 +113,7 @@ async def handle_mcp_jsonrpc(req: JSONRPCRequest):
                 "error": {"code": -32602, "message": "Missing tool name in params"},
             }
 
-        res = await execute_tool(tool_name, arguments)
+        res = await execute_local_tool(tool_name, arguments)
         return {
             "jsonrpc": "2.0",
             "id": req_id,

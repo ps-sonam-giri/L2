@@ -141,17 +141,23 @@ async def _invoke_ollama(prompt: str, fast: bool = False) -> Tuple[str, int]:
 
 
 def extract_json_from_response(text: str) -> Dict[str, Any]:
-    """Extract JSON from LLM response — handles markdown fences and bare objects."""
+    """Extract JSON from LLM response — handles markdown fences and bare objects with fallback parsing."""
+    if not text or not text.strip():
+        return {}
+
     fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
     if fenced:
         try:
             return json.loads(fenced.group(1))
         except json.JSONDecodeError:
             pass
+
     bare = re.search(r"\{.*\}", text, re.DOTALL)
     if bare:
         try:
             return json.loads(bare.group(0))
         except json.JSONDecodeError:
             pass
+
     return {}
+

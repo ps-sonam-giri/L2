@@ -10,11 +10,12 @@ class FinancialBreakdownInput(BaseModel):
     university_name: Optional[str] = Field(None, description="Target university name, e.g., 'Technical University of Munich'")
     location: Optional[str] = Field(None, description="City/Location of university, e.g., 'Munich, Germany'")
     course_name: Optional[str] = Field(None, description="Degree course/program name, e.g., 'MSc Computer Science'")
-    tuition_usd_per_year: float = Field(..., description="Annual tuition cost in USD")
-    living_cost_usd_per_month: float = Field(1000.0, description="Monthly living cost in USD")
-    scholarship_deduction_usd: float = Field(0.0, description="Scholarship deduction per year in USD")
-    duration_years: float = Field(2.0, description="Duration of degree program in years")
+    tuition_usd_per_year: float = Field(..., ge=0.0, description="Annual tuition cost in USD")
+    living_cost_usd_per_month: float = Field(1000.0, ge=0.0, description="Monthly living cost in USD")
+    scholarship_deduction_usd: float = Field(0.0, ge=0.0, description="Scholarship deduction per year in USD")
+    duration_years: float = Field(2.0, ge=0.5, le=6.0, description="Duration of degree program in years")
     target_currency: str = Field("INR", description="Currency conversion code (e.g. 'INR')")
+
 
 
 async def calculate_financial_breakdown_tool(

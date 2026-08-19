@@ -65,6 +65,33 @@ def get_tool_schemas() -> List[Dict[str, Any]]:
     ]
 
 
+async def execute_local_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Directly execute a local tool handler by name with argument validation.
+    Used by MCP servers to handle server-side dispatch without circular client calls.
+    """
+    tool = REGISTERED_TOOLS.get(name)
+    if not tool:
+        return {"error": f"Tool '{name}' not found. Available tools: {list(REGISTERED_TOOLS.keys())}"}
+
+    # Input Schema Validation
+    validated_args = args
+    if tool.get("model_cls"):
+        try:
+            model_cls = tool["model_cls"]
+            validated_obj = model_cls(**args)
+            validated_args = validated_obj.model_dump()
+        except Exception as ve:
+            return {"tool": name, "error": f"Invalid arguments for '{name}': {str(ve)}"}
+
+    try:
+        handler = tool["handler"]
+        result = await handler(**validated_args)
+        return {"tool": name, "observation": result, "protocol": "local_direct"}
+    except Exception as e:
+        return {"tool": name, "error": f"Execution error in '{name}': {str(e)}", "protocol": "local_direct"}
+
+
 async def execute_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
     """
     Execute a tool by name with arguments.
@@ -91,10 +118,6 @@ async def execute_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         return mcp_result
 
     # 2. Fallback path: Direct local function handler
-    try:
-        handler = tool["handler"]
-        result = await handler(**validated_args)
-        return {"tool": name, "observation": result, "protocol": "local_fallback"}
-    except Exception as e:
-        return {"tool": name, "error": f"Execution error in '{name}': {str(e)}", "protocol": "local_fallback"}
+    return await execute_local_tool(name, validated_args)
+
 

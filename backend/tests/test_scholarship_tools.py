@@ -37,3 +37,6 @@ async def test_search_scholarships_tool_execution():
         assert len(res) == 1
         assert res[0]["name"] == "DAAD Master Studies Scholarship"
         assert res[0]["url"] == "https://www.daad.de"
+        assert "min_cgpa" in res[0]
+        assert "award_amount_usd" in res[0]
+        assert res[0]["is_eligible"] is True

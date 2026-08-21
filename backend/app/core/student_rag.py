@@ -23,7 +23,13 @@ def retrieve_student_rag_context(
     Constructs a grounded RAG context payload containing structured academic profile metrics,
     financial constraints, and document excerpts relevant to the user query.
     """
-    profile_type = profile_data.get("profile_type", "undergraduate")
+    profile_type = profile_data.get("profile_type")
+    if not profile_type:
+        target_deg = (profile_data.get("target_degree") or profile_data.get("degree") or "").lower()
+        if any(k in target_deg for k in ["master", "ms", "mtech", "mba", "postgrad", "phd"]) or profile_data.get("cgpa") is not None:
+            profile_type = "postgraduate"
+        else:
+            profile_type = "undergraduate"
     course_interest = profile_data.get("course_interest", "Not specified")
     ielts = profile_data.get("ielts_score", "Not specified")
     toefl = profile_data.get("toefl_score", "Not specified")

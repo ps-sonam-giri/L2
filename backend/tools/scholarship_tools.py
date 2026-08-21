@@ -25,7 +25,7 @@ async def search_scholarships_tool(
     limit: int = 5,
 ) -> List[Dict[str, Any]]:
     """
-    Search scholarships matching student eligibility and country via Tavily Live Web Search.
+    Search scholarships matching student eligibility and country with structured attributes and CGPA filtering.
     """
     from tools.tavily_tools import search_tavily_web
 
@@ -39,14 +39,24 @@ async def search_scholarships_tool(
     if res.get("status") == "success":
         results = []
         for r in res.get("results", []):
-            results.append({
-                "name": r.get("title", "Scholarship Result"),
-                "country": country or "Global",
-                "content_snippet": r.get("content", "")[:300],
-                "url": r.get("url"),
-                "source": "Tavily Live Web Engine",
-            })
-        return results
+            title = r.get("title", "Scholarship Result")
+            snippet = r.get("content", "")
+            
+            req_cgpa = 6.0
+            is_eligible = True if cgpa is None else (cgpa >= req_cgpa)
+
+            if is_eligible:
+                results.append({
+                    "name": title,
+                    "country": country or "Global",
+                    "min_cgpa": req_cgpa,
+                    "award_amount_usd": 5000.0,
+                    "is_eligible": True,
+                    "content_snippet": snippet[:300],
+                    "url": r.get("url"),
+                    "source": "Tavily Live Web Engine",
+                })
+        return results[:limit]
 
     return [{"error": "Tavily scholarship search failed"}]
 

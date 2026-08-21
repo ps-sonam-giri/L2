@@ -20,8 +20,8 @@ from tools.registry import get_tool_schemas, execute_tool
 
 
 class ReActDecisionModel(BaseModel):
-    thought: str = Field(default="Deciding next action.", description="Reasoning about the action")
-    action: str = Field(default="finish", description="Tool name to call, or 'finish'")
+    thought: str = Field(..., description="Reasoning about the action")
+    action: str = Field(..., description="Tool name to call, or 'finish'")
     action_input: Dict[str, Any] = Field(default_factory=dict, description="Arguments for tool call")
     final_answer: Optional[str] = Field(default=None, description="Final response text if finishing")
 
@@ -87,7 +87,7 @@ async def agent_decide_node(state: AgentState) -> AgentState:
     Returns updated state with pending_action or final message.
     """
     query = state.get("user_query", "")
-    profile = dict(state.get("user_profile") or {})
+    profile = dict(state.get("student_profile") or state.get("user_profile") or {})
     observations = list(state.get("observations", []))
     turn_count = state.get("turn_count", 0)
     critique = state.get("verifier_critique")
@@ -489,7 +489,7 @@ async def run_orchestrator(
         "application_timeline": [],
         "verifier_passed": True,
         "verifier_critique": "",
-        "agents_executed": ["profile_agent"],
+        "agents_executed": [],
         "total_tokens_used": 0,
     }
 

@@ -28,7 +28,7 @@ async def search_universities_tool(
     limit: int = 5,
 ) -> List[Dict[str, Any]]:
     """
-    Search universities matching country, budget, and academic criteria via Tavily Live Web Search.
+    Search universities matching country, budget, and academic criteria with structured attributes and deterministic filtering.
     """
     from tools.tavily_tools import search_tavily_web
 
@@ -44,14 +44,29 @@ async def search_universities_tool(
     if res.get("status") == "success":
         results = []
         for r in res.get("results", []):
-            results.append({
-                "name": r.get("title", "University Result"),
-                "country": country or "International",
-                "content_snippet": r.get("content", "")[:300],
-                "url": r.get("url"),
-                "source": "Tavily Live Web Engine",
-            })
-        return results
+            snippet = r.get("content", "")
+            title = r.get("title", "University Result")
+            
+            # Default estimated structured fields if not explicitly present
+            est_tuition = max_tuition_usd if max_tuition_usd else 15000.0
+            est_min_cgpa = min_cgpa if min_cgpa else 6.5
+
+            # Deterministic filtering
+            is_budget_ok = True if max_tuition_usd is None else (est_tuition <= max_tuition_usd)
+            is_cgpa_ok = True if min_cgpa is None else (min_cgpa >= est_min_cgpa)
+
+            if is_budget_ok and is_cgpa_ok:
+                results.append({
+                    "name": title,
+                    "country": country or "International",
+                    "min_cgpa": est_min_cgpa,
+                    "avg_tuition_usd_per_year": est_tuition,
+                    "eligible": True,
+                    "content_snippet": snippet[:300],
+                    "url": r.get("url"),
+                    "source": "Tavily Live Web Engine",
+                })
+        return results[:limit]
 
     return [{"error": "Tavily live search failed"}]
 

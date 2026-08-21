@@ -54,8 +54,8 @@ REGISTERED_TOOLS = {
 
 
 def get_tool_schemas() -> List[Dict[str, Any]]:
-    """Return JSON schemas for all registered tools."""
-    return [
+    """Return JSON schemas for all registered local tools and active MCP server-discovered schemas."""
+    schemas = [
         {
             "name": tool["name"],
             "description": tool["description"],
@@ -63,6 +63,16 @@ def get_tool_schemas() -> List[Dict[str, Any]]:
         }
         for tool in REGISTERED_TOOLS.values()
     ]
+    if getattr(mcp_client, "discovered_schemas", None):
+        existing_names = {s["name"] for s in schemas}
+        for name, mcp_tool in mcp_client.discovered_schemas.items():
+            if name not in existing_names:
+                schemas.append({
+                    "name": name,
+                    "description": mcp_tool.get("description", ""),
+                    "parameters": mcp_tool.get("inputSchema", mcp_tool.get("parameters", {})),
+                })
+    return schemas
 
 
 async def execute_local_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:

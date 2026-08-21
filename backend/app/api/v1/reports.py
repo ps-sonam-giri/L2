@@ -243,8 +243,9 @@ async def delete_report(
     if report.pdf_path and Path(report.pdf_path).exists():
         try:
             os.remove(report.pdf_path)
-        except Exception:
-            pass
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).warning(f"Failed to remove report PDF at {report.pdf_path}: {e}")
 
     await db.delete(report)
     await db.commit()

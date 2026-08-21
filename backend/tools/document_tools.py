@@ -10,10 +10,19 @@ def sanitize_document_path(file_path: str) -> Path:
     path_obj = Path(file_path).resolve()
     backend_dir = Path(__file__).resolve().parent.parent
     uploads_dir = (backend_dir / "uploads").resolve()
+    reports_dir = (backend_dir / "reports").resolve()
     uploads_dir.mkdir(parents=True, exist_ok=True)
+    reports_dir.mkdir(parents=True, exist_ok=True)
 
-    # Path must reside within backend directory or uploads folder
-    if not (str(path_obj).startswith(str(backend_dir)) or str(path_obj).startswith(str(uploads_dir))):
+    # Strict path containment check using Path.is_relative_to
+    is_safe = False
+    try:
+        if path_obj.is_relative_to(uploads_dir) or path_obj.is_relative_to(reports_dir):
+            is_safe = True
+    except AttributeError:
+        is_safe = str(path_obj).startswith(str(uploads_dir)) or str(path_obj).startswith(str(reports_dir))
+
+    if not is_safe:
         raise ValueError(f"Path traversal security block: Access to '{file_path}' is denied.")
     return path_obj
 
@@ -73,7 +82,22 @@ def verify_document_content(doc_type: str, file_path: str) -> Dict[str, Any]:
     Verify uploaded documents (resume, marksheet, class 12 marksheet, class 10 marksheet, ielts, sat, sop, lor)
     and return strict error feedback if the document is invalid, corrupted, or mismatched.
     """
-    path_str = str(file_path)
+    try:
+        safe_path = sanitize_document_path(file_path)
+        path_str = str(safe_path)
+    except Exception as e:
+        return {
+            "is_verified": False,
+            "verification_status": "Invalid / Rejected",
+            "confidence": "Low",
+            "doc_type": doc_type,
+            "word_count": 0,
+            "verified_items": [],
+            "missing_items": ["Readable text content"],
+            "extracted_insights": {},
+            "verification_error": f"Document Validation Error: {str(e)}",
+            "message": "Validation Failed: Invalid file path or path traversal attempt."
+        }
     text = ""
     
     # Try reading text from PDF

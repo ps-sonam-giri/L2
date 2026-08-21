@@ -41,3 +41,6 @@ async def test_search_universities_tool_execution():
         assert len(res) == 1
         assert res[0]["name"] == "Technical University of Munich"
         assert res[0]["url"] == "https://www.tum.de"
+        assert "min_cgpa" in res[0]
+        assert "avg_tuition_usd_per_year" in res[0]
+        assert res[0]["eligible"] is True

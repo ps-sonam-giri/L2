@@ -44,50 +44,43 @@ Powered by **LangGraph stateful agent orchestration**, **custom Model Context Pr
 
 ---
 
-## 🤖 The 7 Autonomous AI Agents (LangGraph Workflow)
+## 🤖 Dynamic ReAct Orchestrator & LangGraph Architecture
 
 ```
-                                    User Request / Profile Input
+                                    User Request / Student Profile Input
                                                 │
                                                 ▼
                                    ┌───────────────────────────┐
-                                   │   LangGraph Orchestrator  │
-                                   └─────────────┬─────────────┘
-                                                 │
-      ┌──────────────────┬───────────────────────┼───────────────────────┬──────────────────┐
-      ▼                  ▼                       ▼                       ▼                  ▼
-┌───────────┐   ┌─────────────────┐    ┌──────────────────┐    ┌─────────────────┐   ┌────────────┐
-│  Profile  │   │  Country Rec    │    │  University      │    │  Scholarship    │   │  Finance   │
-│   Agent   │   │     Agent       │    │     Agent        │    │     Agent       │   │   Agent    │
-└─────┬─────┘   └────────┬────────┘    └────────┬─────────┘    └────────┬────────┘   └─────┬──────┘
-      │                  │                      │                       │                  │
-      └──────────────────┴──────────────────────┼───────────────────────┴──────────────────┘
-                                                │
-                                                ▼
-                                   ┌───────────────────────────┐
-                                   │      Timeline Agent       │
-                                   └─────────────┬─────────────┘
-                                                 │
-                                                 ▼
-                                   ┌───────────────────────────┐
-                                   │       Report Agent        │
-                                   └─────────────┬─────────────┘
-                                                 │
-                                                 ▼
-                                ┌─────────────────────────────────┐
-                                │ PDF Generation & Email Dispatch │
-                                │   (ReportLab & Gmail MCP 8001)  │
-                                └─────────────────────────────────┘
+                                   │    ReAct Decision Node    │ ◄──────────────────┐
+                                   │  (Perceive -> Reason)     │                    │
+                                   └─────────────┬─────────────┘                    │
+                                                 │                                  │
+                                                 ▼                                  │
+                                   ┌───────────────────────────┐                    │
+                                   │    Tool Execution Node    │                    │
+                                   │  (MCP JSON-RPC Dispatch)  │                    │
+                                   └─────────────┬─────────────┘                    │
+                                                 │                                  │
+                                                 ▼                                  │
+                                   ┌───────────────────────────┐                    │
+                                   │   Reflection & Verifier   │                    │
+                                   │ (CGPA / Budget Auditing)  │                    │
+                                   └─────────────┬─────────────┘                    │
+                                                 │                                  │
+                                       ┌─────────┴─────────┐                        │
+                                       │                   │                        │
+                                       ▼                   ▼                        │
+                                 [Passed Audit]     [Critique / Retry] ─────────────┘
+                                       │
+                                       ▼
+                                   Final Answer & PDF Report
 ```
 
-### Specialized Agents:
-1. **Profile Agent (`backend/agents/profile_agent.py`)**: Normalizes CGPA, test scores (IELTS/GRE), work experience, and target degree. Flaggers flag missing data before execution.
-2. **Country Recommendation Agent (`backend/agents/country_rec_agent.py`)**: Scores countries (USA, UK, Canada, Germany, Australia, Ireland, etc.) based on budget fit, post-study work visa duration (PSW), PR path feasibility, and academic eligibility.
-3. **University Agent (`backend/agents/university_agent.py`)**: Ranks target, moderate, and reach universities from PostgreSQL and Tavily Live Web Search while enforcing reasoning for every recommendation.
-4. **Scholarship Agent (`backend/agents/scholarship_agent.py`)**: Matches institutional and government scholarships while highlighting exact eligibility gaps.
-5. **Finance & Budget Agent (`backend/agents/finance_agent.py`)**: Calculates 1-year and 2-year cost breakdowns in USD ($) and INR (₹) covering tuition, living costs, visa fees, and insurance minus scholarships.
-6. **Timeline Agent (`backend/agents/timeline_agent.py`)**: Builds a month-by-month application roadmap tailored to Fall/Spring intake cycles.
-7. **Report Agent (`backend/agents/report_agent.py`)**: Renders comprehensive executive summary reports and compiles downloadable PDF reports via ReportLab.
+### Core System Components:
+1. **ReAct Orchestrator Node (`backend/agents/orchestrator.py`)**: Bounded central decision loop that perceives student profile data (CGPA, backlogs, budget, degree), reasons over accumulated observations, and decides next tool actions.
+2. **Model Context Protocol (MCP) Tool Suite (`backend/tools/`)**: Typed, schema-validated tool ecosystem exposing `search_universities`, `search_scholarships`, `calculate_financial_breakdown`, `extract_transcript_data`, and `tavily_search` via formal JSON-RPC 2.0.
+3. **Reflection & Verification Node (`backend/agents/verifier.py`)**: Automated audit engine enforcing hard CGPA constraints, tuition budget caps, factual grounding, and web claim citations before final output release.
+4. **Report & Email Dispatcher (`backend/services/report_service.py` & `backend/mcp_tools/gmail_mcp.py`)**: Renders executive summary PDFs via ReportLab and delivers email reports over Gmail MCP server.
 
 ---
 

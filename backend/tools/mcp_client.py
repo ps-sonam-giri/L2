@@ -25,12 +25,37 @@ class MCPClient:
     def __init__(self, server_urls: Optional[List[str]] = None):
         self.server_urls = server_urls or DEFAULT_MCP_SERVERS
         self._tool_to_server_map: Dict[str, str] = {}
+        self.discovered_schemas: Dict[str, Dict[str, Any]] = {}
+
+    async def initialize(self) -> Dict[str, Any]:
+        """Perform formal MCP JSON-RPC 2.0 initialize protocol handshake with active servers."""
+        init_results = {}
+        async with httpx.AsyncClient(timeout=3.0) as client:
+            for server_url in self.server_urls:
+                try:
+                    payload = {
+                        "jsonrpc": "2.0",
+                        "id": 0,
+                        "method": "initialize",
+                        "params": {
+                            "protocolVersion": "2024-11-05",
+                            "capabilities": {},
+                            "clientInfo": {"name": "EduPilotAI-MCPClient", "version": "1.0.0"},
+                        },
+                    }
+                    resp = await client.post(f"{server_url}/mcp", json=payload)
+                    if resp.status_code == 200:
+                        init_results[server_url] = resp.json().get("result", {})
+                except Exception as e:
+                    logger.debug("Initialize handshake failed", server=server_url, error=str(e))
+        return init_results
 
     async def discover_tools(self) -> Dict[str, Dict[str, Any]]:
         """
         Discover tools across all active MCP servers via JSON-RPC 'tools/list'.
         Returns a dictionary of tool_name -> tool_definition.
         """
+        await self.initialize()
         discovered_tools: Dict[str, Dict[str, Any]] = {}
         self._tool_to_server_map.clear()
 
@@ -61,6 +86,7 @@ class MCPClient:
                 except Exception as e:
                     logger.debug("MCP server unreachable during discovery", server=server_url, error=str(e))
 
+        self.discovered_schemas = discovered_tools
         return discovered_tools
 
     async def call_mcp_tool(self, tool_name: str, arguments: Dict[str, Any]) -> Optional[Dict[str, Any]]:

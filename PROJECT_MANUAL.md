@@ -49,20 +49,16 @@
 ┌───────────────────────────┐                                      ┌───────────────────────────┐
 │   LangGraph Multi-Agent   │                                      │    MCP Servers & Tools    │
 │       Orchestrator        │                                      │ ├── Gmail MCP (Port 8001) │
-│  ├── Profile Agent        │                                      │ └── Core Tools (Port 8003)│
-│  ├── Country Rec Agent    │                                      └─────────────┬─────────────┘
-│  ├── University Agent     │                                                    │
-│  ├── Scholarship Agent    │                                                    │
-│  ├── Finance Agent        │                                                    │
-│  ├── Timeline Agent       │                                                    ▼
-│  └── Report Agent         │                                      ┌───────────────────────────┐
-└────────────┬──────────────┘                                      │    PostgreSQL Database    │
-             │                                                     │   Profiles, Universities, │
-             ▼                                                     │    Scholarships, Reports  │
-┌───────────────────────────┐                                      └───────────────────────────┘
-│  LLM Engine (Gemini /     │
-│      Ollama Qwen2.5)      │
-└───────────────────────────┘
+│  ├── ReAct Decision Node  │                                      │ └── Core Tools (Port 8003)│
+│  ├── Tool Execution Node  │                                      └─────────────┬─────────────┘
+│  └── Verifier Audit Node  │                                                    │
+└────────────┬──────────────┘                                                    │
+             │                                                                   ▼
+             ▼                                                     ┌───────────────────────────┐
+┌───────────────────────────┐                                      │    PostgreSQL Database    │
+│  LLM Engine (Gemini /     │                                      │   Profiles, Universities, │
+│      Ollama Qwen2.5)      │                                      │    Scholarships, Reports  │
+└───────────────────────────┘                                      └───────────────────────────┘
 ```
 
 ---
@@ -134,89 +130,53 @@
 
 ---
 
-## 4. LangGraph 7-Agent Orchestrator
+## 4. ReAct Multi-Tool Agent Orchestrator & Reflection Verifier
 
 The intelligence engine uses **LangGraph 0.2** state graph execution in `backend/agents/orchestrator.py`.
 
 ```
                     ┌────────────────────────┐
-                    │   START (User Profile) │
+                    │ START (Student Profile)│
                     └───────────┬────────────┘
                                 │
                                 ▼
                     ┌────────────────────────┐
-                    │     Profile Agent      │
-                    └───────────┬────────────┘
-                                │
-                                ▼
-                    ┌────────────────────────┐
-                    │ Country Rec Agent      │
-                    └───────────┬────────────┘
-                                │
-                                ▼
-                    ┌────────────────────────┐
-                    │    University Agent    │
-                    └───────────┬────────────┘
-                                │
-                                ▼
-                    ┌────────────────────────┐
-                    │   Scholarship Agent    │
-                    └───────────┬────────────┘
-                                │
-                                ▼
-                    ┌────────────────────────┐
-                    │     Finance Agent      │
-                    └───────────┬────────────┘
-                                │
-                                ▼
-                    ┌────────────────────────┐
-                    │     Timeline Agent     │
-                    └───────────┬────────────┘
-                                │
-                                ▼
-                    ┌────────────────────────┐
-                    │      Report Agent      │
-                    └───────────┬────────────┘
-                                │
-                                ▼
-                    ┌────────────────────────┐
-                    │   END (Final Report)   │
-                    └────────────────────────┘
+                    │  agent_decide_node     │ ◄──────────────────┐
+                    │ (ReAct Perception)    │                    │
+                    └───────────┬────────────┘                    │
+                                │                                 │
+                      ┌─────────┴─────────┐                       │
+                      ▼                   ▼                       │
+            ┌──────────────────┐  ┌──────────────────┐           │
+            │tool_execute_node │  │  verifier_node   │           │
+            │ (MCP Dispatch)   │  │(Constraint Audit)│           │
+            └─────────┬────────┘  └────────┬─────────┘           │
+                      │                    │                     │
+                      └───────────┬────────┘                     │
+                                  │                              │
+                        ┌─────────┴─────────┐                    │
+                        │                   │                    │
+                        ▼                   ▼                    │
+                  [Passed Audit]     [Critique / Retry] ─────────┘
+                        │
+                        ▼
+            ┌────────────────────────┐
+            │   END (Final Report)   │
+            └────────────────────────┘
 ```
 
-### Agent Detailed Breakdown:
+### Core Node Detailed Breakdown:
 
-1. **`profile_agent.py`**
-   - Validates CGPA scale (converts 10-point Indian scale to 4.0 GPA equivalence).
-   - Flags missing test scores (IELTS, TOEFL, GRE, GMAT) and sets baseline profile metrics.
+1. **`agent_decide_node` (`backend/agents/orchestrator.py`)**
+   - Retrieves grounded student RAG context (CGPA, backlogs, budget, test scores, target degree) and active MCP tool schemas.
+   - Evaluates accumulated observations and verifier critiques to emit a structured tool call or final answer.
 
-2. **`country_rec_agent.py`**
-   - Scores destination countries based on user budget, target major, and desired post-study work visa duration (PSW).
-   - Generates weighted suitability ranking scores (0-100%).
+2. **`tool_execute_node` (`backend/agents/orchestrator.py`)**
+   - Dispatches selected tool executions (`search_universities`, `search_scholarships`, `calculate_financial_breakdown`, `extract_transcript_data`, `tavily_search`) over formal MCP JSON-RPC 2.0 or local direct handlers.
 
-3. **`university_agent.py`**
-   - Queries database and classifies matched universities into 3 tiers:
-     - 🟢 **Target / Safe**: High acceptance likelihood.
-     - 🟡 **Moderate Match**: Balanced academic and financial fit.
-     - 🔴 **Reach**: Ivy League / High competition tier.
-
-4. **`scholarship_agent.py`**
-   - Matches government, merit, and departmental grants.
-   - Evaluates gap criteria (e.g. *"Needs CGPA >= 8.5, currently 7.8"*).
-
-5. **`finance_agent.py`**
-   - Computes total cost of attendance (Tuition + Living + Health Insurance + Visa + Flight - Matched Grants).
-   - Formats side-by-side financial breakdown in **USD ($)** and **INR (₹)** using live exchange rate parameters.
-
-6. **`timeline_agent.py`**
-   - Constructs a month-by-month milestone roadmap leading up to intake (e.g., Fall 2026).
-   - Dynamically adjusts steps based on existing achievements (e.g. skips IELTS prep if score already exists).
-
-7. **`report_agent.py`**
-   - Aggregates state outputs into structured JSON and generates a downloadable PDF using ReportLab styling.
-
-8. **`verifier.py`**
-   - Runs audit checks across agent recommendations to prevent hallucinations, mismatched currency logic, or invalid university entry links.
+3. **`verifier_node` (`backend/agents/verifier.py`)**
+   - Reflection audit engine checking CGPA requirements, budget compliance, web claim citations, and factual grounding against raw observations.
+   - Generates RAG answer relevancy and faithfulness grounding evaluation metrics.
 
 ---
 

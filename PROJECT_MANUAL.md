@@ -10,7 +10,7 @@
 1. [Executive Summary & Architecture](#1-executive-summary--architecture)
 2. [Root Workspace Files](#2-root-workspace-files)
 3. [Backend Core System Architecture](#3-backend-core-system-architecture)
-4. [LangGraph 7-Agent Orchestrator](#4-langgraph-7-agent-orchestrator)
+4. [ReAct Multi-Tool Agent Orchestrator & Reflection Verifier](#4-react-multi-tool-agent-orchestrator--reflection-verifier)
 5. [Document Processing & Verification Engine](#5-document-processing--verification-engine)
 6. [Model Context Protocol (MCP) Servers](#6-model-context-protocol-mcp-servers)
 7. [Database Schema & Models](#7-database-schema--models)
@@ -238,7 +238,7 @@ Registered in `backend/app/api/v1/`:
 | `GET` | `/api/v1/profile` | Retrieve student profile |
 | `POST` | `/api/v1/profile` | Create / Update profile data |
 | `POST` | `/api/v1/profile/upload-document` | Upload document for AI auto-extraction |
-| `POST` | `/api/v1/agents/run` | Trigger 7-agent LangGraph workflow |
+| `POST` | `/api/v1/agents/run` | Trigger LangGraph ReAct workflow |
 | `POST` | `/api/v1/agents/chat` | Interactive multi-agent conversational session |
 | `GET` | `/api/v1/universities` | Search and filter university database |
 | `GET` | `/api/v1/reports` | Fetch generated evaluation reports |

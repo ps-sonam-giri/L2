@@ -13,6 +13,30 @@ import structlog
 logger = structlog.get_logger(__name__)
 
 
+def get_canonical_profile_type(profile_data: Dict[str, Any]) -> str:
+    """
+    Deterministically resolves canonical profile type ('undergraduate' vs 'postgraduate').
+    Prioritizes explicit profile_type string if present ('undergraduate' or 'postgraduate').
+    Otherwise checks presence of UG specific fields (class_12_percentage, sat_score) or target_degree/degree keywords.
+    """
+    pt = str(profile_data.get("profile_type") or "").strip().lower()
+    if pt in ["undergraduate", "postgraduate"]:
+        return pt
+
+    target_deg = str(profile_data.get("target_degree") or profile_data.get("degree") or "").strip().lower()
+    if any(k in target_deg for k in ["bachelor", "undergrad", "btech", "b.tech", "bs", "bsc", "bba", "b.a", "b.sc"]):
+        return "undergraduate"
+    if any(k in target_deg for k in ["master", "ms", "mtech", "mba", "postgrad", "phd", "doctorate", "m.sc", "m.tech"]):
+        return "postgraduate"
+
+    if profile_data.get("class_12_percentage") is not None or profile_data.get("sat_score") is not None or profile_data.get("act_score") is not None:
+        return "undergraduate"
+    if profile_data.get("cgpa") is not None or profile_data.get("gre_score") is not None or profile_data.get("gmat_score") is not None:
+        return "postgraduate"
+
+    return "undergraduate"
+
+
 def retrieve_student_rag_context(
     profile_data: Dict[str, Any],
     user_query: str,
@@ -23,13 +47,7 @@ def retrieve_student_rag_context(
     Constructs a grounded RAG context payload containing structured academic profile metrics,
     financial constraints, and document excerpts relevant to the user query.
     """
-    profile_type = profile_data.get("profile_type")
-    if not profile_type:
-        target_deg = (profile_data.get("target_degree") or profile_data.get("degree") or "").lower()
-        if any(k in target_deg for k in ["master", "ms", "mtech", "mba", "postgrad", "phd"]) or profile_data.get("cgpa") is not None:
-            profile_type = "postgraduate"
-        else:
-            profile_type = "undergraduate"
+    profile_type = get_canonical_profile_type(profile_data)
     course_interest = profile_data.get("course_interest", "Not specified")
     ielts = profile_data.get("ielts_score", "Not specified")
     toefl = profile_data.get("toefl_score", "Not specified")

@@ -243,6 +243,9 @@ async def verifier_node(
     # ========================================================
 
     for university in unis:
+        uni_name = str(university.get("name", "")).lower()
+        if candidate_message and uni_name not in candidate_message.lower():
+            continue
 
         min_cgpa = float(
             university.get(
@@ -268,6 +271,9 @@ async def verifier_node(
     # ========================================================
 
     for university in unis:
+        uni_name = str(university.get("name", "")).lower()
+        if candidate_message and uni_name not in candidate_message.lower():
+            continue
 
         tuition = float(
             university.get(

@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { agentApi } from '@/lib/api'
-import { Calendar, CheckCircle, AlertCircle, Clock, Loader2, Zap, Sparkles, Filter, CheckCircle2, Flag, FileText, Landmark, Plane, BookOpen, ExternalLink, GraduationCap, Award, Download, Video, Play, Film } from 'lucide-react'
+import { Calendar, CheckCircle, AlertCircle, Clock, Loader2, Zap, Sparkles, Filter, CheckCircle2, Flag, FileText, Landmark, Plane, BookOpen, ExternalLink, GraduationCap, Award, Download, Video, Play, Film, Plus, Trash2, X } from 'lucide-react'
 import { motion } from 'framer-motion'
 import toast from 'react-hot-toast'
 import clsx from 'clsx'
@@ -20,12 +20,12 @@ interface MilestoneItem {
 const INTAKES = [
   { label: 'Fall 2026 (Sep 2026 Start) — Recommended', value: 'Fall 2026', startYear: 2026, startMonth: 9 },
   { label: 'Spring 2027 (Jan 2027 Start) — Open', value: 'Spring 2027', startYear: 2027, startMonth: 1 },
+  { label: 'Fall 2027 (Sep 2027 Start) — Open', value: 'Fall 2027', startYear: 2027, startMonth: 9 },
+  { label: 'Custom User-Specified Intake Date 📅', value: 'Custom', startYear: 2026, startMonth: 10 },
   { label: 'Spring 2026 (Jan 2026 Start) — Late / Closed', value: 'Spring 2026', startYear: 2026, startMonth: 1 },
-  { label: 'Fall 2025 (Sep 2025 Start) — Closed', value: 'Fall 2025', startYear: 2025, startMonth: 9 },
-  { label: 'Spring 2025 (Jan 2025 Start) — Closed', value: 'Spring 2025', startYear: 2025, startMonth: 1 },
 ]
 
-const COUNTRIES = ['Germany', 'USA', 'UK', 'Canada', 'Australia', 'Ireland']
+const COUNTRIES = ['Germany', 'USA', 'UK', 'Canada', 'Australia', 'Ireland', 'Singapore', 'Switzerland', 'France', 'Netherlands', 'Japan', 'India']
 const DEGREES = ["Master's / MSc", "Bachelor's / BSc", 'MBA', 'PhD / Doctorate']
 
 const EXAM_STUDY_MATERIALS = [
@@ -321,22 +321,23 @@ function getIntakeTimeline(
 
     // Phase 6: Pre-Departure
     {
-      id: 'm10',
-      milestone: 'Flights, Student Housing & Forex Card',
-      phase: '6. Pre-Departure & Travel',
-      timeframe: m6,
-      description: 'Book student flight tickets, finalize university housing/apartment, get international student SIM & Forex card.',
-      priority: 'high',
-      category: 'travel',
-    },
-  ]
+    id: 'm10',
+    milestone: 'Flights, Student Housing & Forex Card',
+    phase: '6. Pre-Departure & Travel',
+    timeframe: m6,
+    description: 'Book student flight tickets, finalize university housing/apartment, get international student SIM & Forex card.',
+    priority: 'high',
+    category: 'travel',
+  },
+]
 
-  return baseMilestones
+return baseMilestones
 }
 
 export default function TimelinePage() {
   // User Inputs for Personalized Timeline
   const [targetIntake, setTargetIntake] = useState('Fall 2026')
+  const [customIntakeText, setCustomIntakeText] = useState('')
   const [selectedCountry, setSelectedCountry] = useState('Germany')
   const [selectedDegree, setSelectedDegree] = useState("Master's / MSc")
 
@@ -348,17 +349,61 @@ export default function TimelinePage() {
   // Active Exam Tab state for Study Materials Hub
   const [activeExamId, setActiveExamId] = useState('ielts')
 
+  // Custom User Milestones
+  const [userMilestones, setUserMilestones] = useState<MilestoneItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('edupilot_user_custom_milestones')
+      return saved ? JSON.parse(saved) : []
+    } catch {
+      return []
+    }
+  })
+
+  // Deleted Milestone IDs
+  const [deletedIds, setDeletedIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('edupilot_deleted_milestones')
+      return saved ? JSON.parse(saved) : []
+    } catch {
+      return []
+    }
+  })
+
+  // Add Task Modal State
+  const [showAddModal, setShowAddModal] = useState(false)
+  const [newTitle, setNewTitle] = useState('')
+  const [newTimeframe, setNewTimeframe] = useState('May – Jun 2026')
+  const [newPhase, setNewPhase] = useState('1. Test Preparation & Profile Building')
+  const [newPriority, setNewPriority] = useState<'critical' | 'high' | 'medium'>('high')
+  const [newDesc, setNewDesc] = useState('')
+
   // Completed Milestones tracking
-  const [completedIds, setCompletedIds] = useState<string[]>([])
+  const [completedIds, setCompletedIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('edupilot_completed_milestones')
+      return saved ? JSON.parse(saved) : []
+    } catch {
+      return []
+    }
+  })
+
+  // Effective intake text for display
+  const effectiveIntake = targetIntake === 'Custom' ? (customIntakeText || 'User-Specified Intake Date') : targetIntake
 
   // Calculate dynamic user-tailored timeline
+  const baseTimeline = useMemo(() => {
+    return getIntakeTimeline(effectiveIntake, selectedCountry, selectedDegree, hasIELTS, hasGRE, hasSOP)
+  }, [effectiveIntake, selectedCountry, selectedDegree, hasIELTS, hasGRE, hasSOP])
+
+  // Combine base timeline + user custom milestones - deleted milestones
   const activeTimeline = useMemo(() => {
-    return getIntakeTimeline(targetIntake, selectedCountry, selectedDegree, hasIELTS, hasGRE, hasSOP)
-  }, [targetIntake, selectedCountry, selectedDegree, hasIELTS, hasGRE, hasSOP])
+    const combined = [...baseTimeline, ...userMilestones]
+    return combined.filter((item) => !deletedIds.includes(item.id))
+  }, [baseTimeline, userMilestones, deletedIds])
 
   const mutation = useMutation({
     mutationFn: () => agentApi.run({
-      query: `Generate my personalised application timeline for ${selectedDegree} in ${selectedCountry} starting ${targetIntake}`
+      query: `Generate my personalised application timeline for ${selectedDegree} in ${selectedCountry} starting ${effectiveIntake}`
     }),
     onSuccess: (res: any) => {
       const msg = res.data?.result?.message || 'AI Custom Timeline Generated!'
@@ -368,7 +413,47 @@ export default function TimelinePage() {
   })
 
   const toggleComplete = (id: string) => {
-    setCompletedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+    setCompletedIds((prev) => {
+      const updated = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+      localStorage.setItem('edupilot_completed_milestones', JSON.stringify(updated))
+      return updated
+    })
+  }
+
+  const deleteMilestone = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation()
+    setDeletedIds((prev) => {
+      const updated = [...prev, id]
+      localStorage.setItem('edupilot_deleted_milestones', JSON.stringify(updated))
+      return updated
+    })
+    setUserMilestones((prev) => {
+      const updated = prev.filter((m) => m.id !== id)
+      localStorage.setItem('edupilot_user_custom_milestones', JSON.stringify(updated))
+      return updated
+    })
+    toast.success('Milestone removed from your timeline')
+  }
+
+  const handleAddCustomTask = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!newTitle.trim()) return
+    const customItem: MilestoneItem = {
+      id: `custom_${Date.now()}`,
+      milestone: newTitle.trim(),
+      phase: newPhase,
+      timeframe: newTimeframe.trim() || 'User Target Month',
+      description: newDesc.trim() || 'User-specified custom milestone and deadline task.',
+      priority: newPriority,
+      category: 'applications',
+    }
+    const updated = [customItem, ...userMilestones]
+    setUserMilestones(updated)
+    localStorage.setItem('edupilot_user_custom_milestones', JSON.stringify(updated))
+    setNewTitle('')
+    setNewDesc('')
+    setShowAddModal(false)
+    toast.success('Custom user task added to your timeline!')
   }
 
   // Group by Phase
@@ -380,7 +465,7 @@ export default function TimelinePage() {
     }, {})
   }, [activeTimeline])
 
-  const progressPercent = Math.round((completedIds.length / activeTimeline.length) * 100)
+  const progressPercent = activeTimeline.length > 0 ? Math.round((completedIds.length / activeTimeline.length) * 100) : 0
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -388,25 +473,34 @@ export default function TimelinePage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-            <Calendar className="w-6 h-6 text-brand-500" /> User-Personalized Application Timeline
+            <Calendar className="w-6 h-6 text-brand-500" /> User-Specified Application Timeline
           </h1>
-          <p className="text-gray-500 text-sm">Custom month-by-month study abroad roadmap tailored to your intake, country, & progress</p>
+          <p className="text-gray-500 text-sm">Month-by-month study abroad roadmap 100% specified and configured by you</p>
         </div>
 
-        <button
-          onClick={() => mutation.mutate()}
-          disabled={mutation.isPending}
-          className="btn-primary inline-flex items-center gap-2 shadow-sm text-sm"
-        >
-          {mutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4 text-amber-300" />}
-          Generate AI Custom Roadmap
-        </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all flex items-center gap-1.5 shadow-sm"
+          >
+            <Plus className="w-4 h-4" /> Add Custom User Task
+          </button>
+
+          <button
+            onClick={() => mutation.mutate()}
+            disabled={mutation.isPending}
+            className="btn-primary inline-flex items-center gap-2 shadow-sm text-sm"
+          >
+            {mutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4 text-amber-300" />}
+            Generate AI Roadmap
+          </button>
+        </div>
       </div>
 
       {/* User Controls Panel */}
       <div className="card space-y-4 bg-gradient-to-br from-white to-brand-50/20 border-brand-100">
         <h2 className="font-semibold text-gray-900 text-sm flex items-center gap-2 border-b border-gray-100 pb-3">
-          <Filter className="w-4 h-4 text-brand-500" /> Personalise Your Roadmap Settings
+          <Filter className="w-4 h-4 text-brand-500" /> User-Specified Target Settings
         </h2>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -422,6 +516,18 @@ export default function TimelinePage() {
                 <option key={i.value} value={i.value}>{i.label}</option>
               ))}
             </select>
+
+            {targetIntake === 'Custom' && (
+              <div className="mt-2">
+                <input
+                  type="text"
+                  value={customIntakeText}
+                  onChange={(e) => setCustomIntakeText(e.target.value)}
+                  placeholder="Specify custom month & year (e.g. Oct 2026)"
+                  className="input text-xs border-brand-300"
+                />
+              </div>
+            )}
           </div>
 
           {/* Destination Country */}
@@ -759,6 +865,14 @@ export default function TimelinePage() {
                             })}>
                               {item.priority}
                             </span>
+                            <button
+                              type="button"
+                              onClick={(e) => deleteMilestone(item.id, e)}
+                              className="p-1 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                              title="Delete milestone from your timeline"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
                           </div>
                         </div>
 
@@ -778,6 +892,111 @@ export default function TimelinePage() {
           </div>
         ))}
       </div>
+
+      {/* Add Custom User Task Modal */}
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <motion.div
+            initial={{ scale: 0.95, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl border border-gray-100"
+          >
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <h3 className="font-bold text-base text-gray-900 flex items-center gap-2">
+                <Plus className="w-5 h-5 text-emerald-600" /> Add User-Specified Task / Milestone
+              </h3>
+              <button
+                onClick={() => setShowAddModal(false)}
+                className="p-1 text-gray-400 hover:text-gray-600 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddCustomTask} className="space-y-3 text-xs">
+              <div>
+                <label className="label">Task Title / Milestone Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  placeholder="e.g. Schedule VFS Student Visa Appointment"
+                  className="input"
+                />
+              </div>
+
+              <div>
+                <label className="label">Target Month / Timeframe *</label>
+                <input
+                  type="text"
+                  required
+                  value={newTimeframe}
+                  onChange={(e) => setNewTimeframe(e.target.value)}
+                  placeholder="e.g. May – Jun 2026 or Oct 15, 2026"
+                  className="input"
+                />
+              </div>
+
+              <div>
+                <label className="label">Roadmap Phase</label>
+                <select
+                  value={newPhase}
+                  onChange={(e) => setNewPhase(e.target.value)}
+                  className="input"
+                >
+                  <option value="1. Test Preparation & Profile Building">1. Test Preparation & Profile Building</option>
+                  <option value="2. Document Preparation & Shortlisting">2. Document Preparation & Shortlisting</option>
+                  <option value="3. Application Submission & Scholarships">3. Application Submission & Scholarships</option>
+                  <option value="4. Admission Offer & Financial Proof">4. Admission Offer & Financial Proof</option>
+                  <option value="5. Student Visa & Insurance">5. Student Visa & Insurance</option>
+                  <option value="6. Pre-Departure & Travel">6. Pre-Departure & Travel</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="label">Priority Level</label>
+                <select
+                  value={newPriority}
+                  onChange={(e) => setNewPriority(e.target.value as any)}
+                  className="input"
+                >
+                  <option value="critical">Critical (Must Do First)</option>
+                  <option value="high">High Priority</option>
+                  <option value="medium">Medium Priority</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="label">Notes / Description</label>
+                <textarea
+                  rows={2}
+                  value={newDesc}
+                  onChange={(e) => setNewDesc(e.target.value)}
+                  placeholder="Add custom notes, links, or instructions for this task..."
+                  className="input resize-none"
+                />
+              </div>
+
+              <div className="pt-3 flex items-center justify-end gap-2 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(false)}
+                  className="btn-secondary text-xs px-4 py-2"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all shadow-sm"
+                >
+                  Save Custom Task
+                </button>
+              </div>
+            </form>
+          </motion.div>
+        </div>
+      )}
     </div>
   )
 }

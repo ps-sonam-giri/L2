@@ -5,6 +5,7 @@ Provides discovery and JSON-RPC/HTTP execution primitives to invoke tools
 registered on external or local MCP servers over standard endpoints.
 """
 
+import time
 from typing import Any, Dict, List, Optional
 import httpx
 import structlog
@@ -26,11 +27,12 @@ class MCPClient:
         self.server_urls = server_urls or DEFAULT_MCP_SERVERS
         self._tool_to_server_map: Dict[str, str] = {}
         self.discovered_schemas: Dict[str, Dict[str, Any]] = {}
+        self._last_discovery_time: float = 0.0
 
     async def initialize(self) -> Dict[str, Any]:
         """Perform formal MCP JSON-RPC 2.0 initialize protocol handshake with active servers."""
         init_results = {}
-        async with httpx.AsyncClient(timeout=3.0) as client:
+        async with httpx.AsyncClient(timeout=0.5) as client:
             for server_url in self.server_urls:
                 try:
                     payload = {
@@ -55,11 +57,17 @@ class MCPClient:
         Discover tools across all active MCP servers via JSON-RPC 'tools/list'.
         Returns a dictionary of tool_name -> tool_definition.
         """
+        now = time.time()
+        # Rate-limit discovery calls to at most once per 30 seconds when servers are unreachable
+        if now - self._last_discovery_time < 30.0 and self.discovered_schemas:
+            return self.discovered_schemas
+
+        self._last_discovery_time = now
         await self.initialize()
         discovered_tools: Dict[str, Dict[str, Any]] = {}
         self._tool_to_server_map.clear()
 
-        async with httpx.AsyncClient(timeout=3.0) as client:
+        async with httpx.AsyncClient(timeout=0.5) as client:
             for server_url in self.server_urls:
                 try:
                     # Attempt formal JSON-RPC 2.0 initialization & tool list
@@ -96,8 +104,8 @@ class MCPClient:
         """
         server_url = self._tool_to_server_map.get(tool_name)
 
-        # If not yet mapped, attempt discovery
-        if not server_url:
+        # If not yet mapped, attempt discovery if not attempted recently
+        if not server_url and (time.time() - self._last_discovery_time > 30.0):
             await self.discover_tools()
             server_url = self._tool_to_server_map.get(tool_name)
 

@@ -23,21 +23,17 @@ Powered by **LangGraph stateful agent orchestration**, **custom Model Context Pr
                        ┌────────────────────────┘                └────────────────────────┐
                        ▼                                                                  ▼
  ┌───────────────────────────────────────────┐                                      ┌───────────────────────────┐
- │   LangGraph Multi-Agent Orchestrator      │                                      │    MCP Servers & Tools    │
+ │   LangGraph ReAct Agent Orchestrator      │                                      │    MCP Servers & Tools    │
  │                                           │                                      │                           │
- │  ├── 1. Profile Agent                     │                                      │ ├── Gmail MCP (Port 8001) │
- │  ├── 2. Country Recommendation Agent      │                                      │ ├── Core Tools (Port 8003)│
- │  ├── 3. University Agent                  │                                      │ └── Filesystem PDF MCP    │
- │  ├── 4. Scholarship Agent                 │                                      │                           │
- │  ├── 5. Finance & Budget Agent            │                                      └─────────────┬─────────────┘
- │  ├── 6. Timeline Agent                    │                                                    │
- │  └── 7. Report Agent                      │                                                    │
- └─────────────┬─────────────────────────────┘                                                    │
+ │  ├── 1. ReAct Decision Node               │                                      │ ├── Gmail MCP (Port 8001) │
+ │  ├── 2. Tool Execution Node               │                                      │ ├── Core Tools (Port 8003)│
+ │  └── 3. Reflection & Verifier Node        │                                      │ └── Filesystem PDF MCP    │
+ └─────────────┬─────────────────────────────┘                                      └─────────────┬─────────────┘
                │                                                                                  │
                ▼                                                                                  ▼
  ┌───────────────────────────┐                                                      ┌───────────────────────────┐
- │  LLM Engine (Gemini 3.5 / │                                                      │    PostgreSQL Database    │
- │      Ollama Qwen2.5)      │                                                      │   Profiles, Universities, │
+ │  LLM Engine (Gemini 1.5   │                                                      │    PostgreSQL Database    │
+ │  Flash / Groq / Qwen2.5)  │                                                      │   Profiles, Universities, │
  └───────────────────────────┘                                                      │    Scholarships, Reports  │
                                                                                     └───────────────────────────┘
 ```
@@ -119,7 +115,7 @@ EduPilot AI leverages two standalone MCP Servers:
 | **State Management** | React Query, Zustand | Async state and query caching |
 | **Backend API** | FastAPI (Python 3.12) | High-performance async REST framework |
 | **Agent Framework** | LangGraph 0.2 | Stateful multi-agent graph DAG |
-| **LLM Provider** | Gemini 3.5 / Ollama Qwen2.5 | Multi-model LLM engine |
+| **LLM Provider** | Gemini 1.5 Flash / Groq / Qwen2.5 | Multi-model LLM engine |
 | **Database** | PostgreSQL 18 | Relational database for unis & profiles |
 | **Protocol** | Model Context Protocol (MCP) | Modular microservice tool servers |
 | **PDF Generation** | ReportLab | Executive PDF generation |

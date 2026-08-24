@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { universityApi } from '@/lib/api'
 import { Plus, X, TrendingUp, DollarSign, Award, MapPin, CheckCircle, Search, Globe, Sparkles, Trash2, ArrowUpRight, GraduationCap } from 'lucide-react'
@@ -26,6 +26,17 @@ export default function ComparisonPage() {
   const [search, setSearch] = useState('')
   const [countryFilter, setCountryFilter] = useState('All')
   const [isSearchFocused, setIsSearchFocused] = useState(false)
+  const searchContainerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(e.target as Node)) {
+        setIsSearchFocused(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
 
   // Dynamic backend search across all universities in database & live web engine worldwide
   const { data: universities = [], isLoading } = useQuery({
@@ -49,6 +60,7 @@ export default function ComparisonPage() {
     if (selected.length >= 4) return
     setSelected((prev) => [...prev, u])
     setSearch('')
+    setIsSearchFocused(false)
   }
 
   const removeUni = (id: string) => setSelected((prev) => prev.filter((u) => u.id !== id))
@@ -170,7 +182,7 @@ export default function ComparisonPage() {
       </div>
 
       {/* Search Bar & Auto-Suggest */}
-      <div className="relative">
+      <div ref={searchContainerRef} className="relative">
         <div className="relative">
           <Search className="absolute left-4 top-3.5 w-5 h-5 text-gray-400" />
           <input
@@ -182,7 +194,10 @@ export default function ComparisonPage() {
           />
           {search && (
             <button
-              onClick={() => setSearch('')}
+              onClick={() => {
+                setSearch('')
+                setIsSearchFocused(false)
+              }}
               className="absolute right-4 top-3.5 text-gray-400 hover:text-gray-600"
             >
               <X className="w-5 h-5" />
@@ -191,7 +206,7 @@ export default function ComparisonPage() {
         </div>
 
         {/* Dropdown search results */}
-        {(isSearchFocused || search) && searchResults.length > 0 && (
+        {isSearchFocused && searchResults.length > 0 && (
           <div className="absolute top-full left-0 right-0 mt-2 bg-white rounded-xl shadow-2xl border border-gray-100 max-h-72 overflow-y-auto z-30 divide-y divide-gray-100">
             {isLoading ? (
               <div className="p-4 text-center text-xs text-gray-400">Searching global universities database & web engine...</div>

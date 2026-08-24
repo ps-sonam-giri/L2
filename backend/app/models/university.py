@@ -24,7 +24,9 @@ class University(Base):
 
     name: Mapped[str] = mapped_column(String(300), nullable=False, index=True)
     short_name: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    institution_type: Mapped[str | None] = mapped_column(String(50), nullable=True, default="Public")
     website: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     location_city: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
     # Rankings

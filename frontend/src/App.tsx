@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import Layout from '@/components/Layout'
+import SplashScreen from '@/components/SplashScreen'
 
 // Pages
 import DashboardPage from '@/pages/DashboardPage'
@@ -13,26 +15,35 @@ import TimelinePage from '@/pages/TimelinePage'
 import ReportsPage from '@/pages/ReportsPage'
 import ChatPage from '@/pages/ChatPage'
 
-// Authentication is disabled – app is fully open
 export default function App() {
-  return (
-    <Routes>
-      <Route path="/" element={<Layout />}>
-        <Route index element={<Navigate to="/dashboard" replace />} />
-        <Route path="dashboard"        element={<DashboardPage />} />
-        <Route path="profile"          element={<ProfilePage />} />
-        <Route path="universities"     element={<UniversitiesPage />} />
-        <Route path="universities/:id" element={<UniversityDetailPage />} />
-        <Route path="compare"          element={<ComparisonPage />} />
-        <Route path="budget"           element={<BudgetPage />} />
-        <Route path="scholarships"     element={<ScholarshipsPage />} />
-        <Route path="timeline"         element={<TimelinePage />} />
-        <Route path="reports"          element={<ReportsPage />} />
-        <Route path="chat"             element={<ChatPage />} />
-      </Route>
+  const [showSplash, setShowSplash] = useState(true)
 
-      {/* Redirect any unknown path to dashboard */}
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
-    </Routes>
+  const handleSplashComplete = () => {
+    setShowSplash(false)
+  }
+
+  return (
+    <>
+      {showSplash && <SplashScreen durationSeconds={5} onComplete={handleSplashComplete} />}
+
+      <Routes>
+        <Route path="/" element={<Layout />}>
+          <Route index element={<Navigate to="/dashboard" replace />} />
+          <Route path="dashboard"        element={<DashboardPage />} />
+          <Route path="profile"          element={<ProfilePage />} />
+          <Route path="universities"     element={<UniversitiesPage />} />
+          <Route path="universities/:id" element={<UniversityDetailPage />} />
+          <Route path="compare"          element={<ComparisonPage />} />
+          <Route path="budget"           element={<BudgetPage />} />
+          <Route path="scholarships"     element={<ScholarshipsPage />} />
+          <Route path="timeline"         element={<TimelinePage />} />
+          <Route path="reports"          element={<ReportsPage />} />
+          <Route path="chat"             element={<ChatPage />} />
+        </Route>
+
+        {/* Redirect any unknown path to dashboard */}
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      </Routes>
+    </>
   )
 }

@@ -118,7 +118,7 @@ export default function UniversitiesPage() {
         search: search || undefined,
         max_tuition: maxTuition || undefined,
         live: isLiveSearch,
-        limit: 50,
+        limit: 200,
       }).then((r: any) => r.data),
   })
 
@@ -209,7 +209,7 @@ export default function UniversitiesPage() {
         </div>
       </div>
 
-      {/* Filter Inputs */}
+      {/* Search & Budget Filter Inputs */}
       <div className="card">
         <div className="flex flex-col md:flex-row gap-4">
           <div className="relative flex-1">
@@ -217,7 +217,7 @@ export default function UniversitiesPage() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search any university worldwide (e.g. Sorbonne, ETH Zurich, NUS, Harvard, TUM, Tokyo...)"
+              placeholder="Search any university worldwide (e.g. Sorbonne, ETH Zurich, NUS, Harvard, TUM, Tokyo, BITS, Stanford...)"
               className="input pl-10 text-sm"
             />
           </div>
@@ -270,21 +270,25 @@ export default function UniversitiesPage() {
                         alt={uni.name}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                         onError={(e) => {
-                          // Fallback photo
                           ;(e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=800&q=80'
                         }}
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
 
                       {/* Top Badges */}
-                      <div className="absolute top-3 left-3 right-3 flex items-center justify-between">
-                        <span className="text-sm px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-md text-gray-900 font-semibold shadow-sm flex items-center gap-1">
-                          <span>{media.flag}</span> {uni.country}
-                        </span>
+                      <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-md text-gray-900 font-semibold shadow-sm flex items-center gap-1">
+                            <span>{media.flag}</span> {uni.country}
+                          </span>
+                          <span className={`text-[11px] px-2 py-0.5 rounded-full font-bold shadow-sm ${uni.institution_type === 'Private' ? 'bg-amber-500 text-white' : 'bg-emerald-600 text-white'}`}>
+                            {uni.institution_type === 'Private' ? '🏢 Private' : '🏛️ Public'}
+                          </span>
+                        </div>
 
                         {uni.qs_world_rank && (
                           <span className="text-xs px-2.5 py-1 rounded-full bg-purple-600/90 backdrop-blur-md text-white font-bold shadow-sm">
-                            QS World Rank #{uni.qs_world_rank}
+                            QS #{uni.qs_world_rank}
                           </span>
                         )}
                       </div>

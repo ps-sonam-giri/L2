@@ -26,7 +26,7 @@ class ReActDecisionModel(BaseModel):
     final_answer: Optional[str] = Field(default=None, description="Final response text if finishing")
 
 
-from app.core.student_rag import retrieve_student_rag_context
+from app.core.student_rag import get_canonical_profile_type, retrieve_student_rag_context
 
 
 REACT_DECISION_PROMPT = """You are EduPilot AI, a state-of-the-art autonomous study abroad copilot.
@@ -53,7 +53,7 @@ RULES FOR DECISION-MAKING:
 6. SOURCE CITATIONS REQUIREMENT: Whenever using facts from web search observations, you MUST include inline claim-level citations formatted as `[Source: Domain](URL)`.
 7. AI-DRIVEN DESTINATION MATCHING & RECOMMENDATIONS:
    - Target destination country selection is 100% AI-DRIVEN. The student DOES NOT manually pick a target country in My Profile.
-   - Whenever the user asks for recommendations (e.g., "suggest me universities", "recommend universities for both countries", or asks about specific countries like Germany, UK, USA, Canada, Australia), ALWAYS call `university_agent` to evaluate and recommend top matching universities across those destinations!
+   - Whenever the user asks for recommendations (e.g., "suggest me universities", "recommend universities for both countries", or asks about specific countries like Germany, UK, USA, Canada, Australia), ALWAYS call `search_universities` to evaluate and recommend top matching universities across those destinations!
    - NEVER tell the user to set or update target destination countries in My Profile!
 8. ANSWER FORMATTING REQUIREMENTS (CRITICAL FOR USER READABILITY):
    - Start with a clear Executive Summary block (e.g., 🎯 **Executive Brief**).
@@ -92,10 +92,12 @@ async def agent_decide_node(state: AgentState) -> AgentState:
     turn_count = state.get("turn_count", 0)
     critique = state.get("verifier_critique")
 
-    # Sanitize profile fields based on degree goal
-    degree_goal = (profile.get("target_degree") or "").lower()
-    if "bachelor" in degree_goal or "undergrad" in degree_goal or "btech" in degree_goal or "bs" in degree_goal:
-        for f in ["undergrad_major", "cgpa", "cgpa_scale", "backlogs_count", "gre_score", "gmat_score", "work_experience_years"]:
+    # Sanitize profile fields based on canonical profile_type
+    canonical_type = get_canonical_profile_type(profile)
+    profile["profile_type"] = canonical_type
+
+    if canonical_type == "undergraduate":
+        for f in ["undergrad_major", "cgpa", "cgpa_scale", "backlogs", "backlogs_count", "gre_score", "gmat_score", "work_experience_years"]:
             profile.pop(f, None)
     else:
         for f in ["class_12_percentage", "class_12_stream", "class_10_percentage", "sat_score", "act_score"]:
@@ -142,13 +144,16 @@ async def agent_decide_node(state: AgentState) -> AgentState:
 
     raw_decision = extract_json_from_response(response_text)
 
-    # Pydantic Decision Model Validation
+    # Pydantic Decision Model Validation & Allowlist Check
+    allowed_tools = [t["name"] for t in get_tool_schemas()] + ["finish"]
     try:
         validated_decision = ReActDecisionModel.model_validate(raw_decision)
         thought = validated_decision.thought
         action = validated_decision.action
         action_input = validated_decision.action_input
         final_answer = validated_decision.final_answer or ""
+        if action not in allowed_tools:
+            action = "error"
     except Exception as e:
         # Fail-closed fallback: require explicit action in raw_decision or fail cleanly
         thought = raw_decision.get("thought", "Deciding next step.")
@@ -156,7 +161,7 @@ async def agent_decide_node(state: AgentState) -> AgentState:
         action_input = raw_decision.get("action_input", {})
         final_answer = raw_decision.get("final_answer", "")
 
-        if not action or action not in [t["name"] for t in get_tool_schemas()] + ["finish"]:
+        if not action or action not in allowed_tools:
             if final_answer and len(final_answer.strip()) > 20:
                 action = "finish"
             else:
@@ -182,7 +187,8 @@ async def agent_decide_node(state: AgentState) -> AgentState:
         eval_metrics = evaluate_answer_relevancy_and_faithfulness(
             user_query=state.get("user_query", ""),
             ai_response=raw_msg,
-            search_context=[str(o) for o in state.get("observations", [])]
+            search_context=[str(o) for o in state.get("observations", [])],
+            student_profile=state.get("student_profile", {})
         )
 
         rel_pct = int(eval_metrics["answer_relevancy"] * 100)
@@ -378,11 +384,11 @@ async def run_orchestrator(
                 if val is not None:
                     profile_data[col] = val
 
-    if "profile_type" not in profile_data or not profile_data["profile_type"]:
-        profile_data["profile_type"] = profile_type
+    canonical_type = get_canonical_profile_type(profile_data)
+    profile_data["profile_type"] = canonical_type
 
     # Sanitize profile_data to prevent prompt contamination between UG and PG modes
-    if profile_data["profile_type"] == "undergraduate":
+    if canonical_type == "undergraduate":
         for f in ["cgpa", "cgpa_scale", "degree", "specialization", "backlogs", "gre_score", "gmat_score"]:
             profile_data.pop(f, None)
     else:

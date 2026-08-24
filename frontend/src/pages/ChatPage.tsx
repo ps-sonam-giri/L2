@@ -276,8 +276,10 @@ export default function ChatPage() {
       setMessages(prev => [...prev, aiMsg])
       qc.invalidateQueries({ queryKey: ['chat-sessions'] })
       qc.invalidateQueries({ queryKey: ['reports'] })
-    } catch {
-      toast.error('Request failed. Please try again.')
+    } catch (err: any) {
+      console.error('Chat error:', err)
+      const errorMsg = err?.response?.data?.detail || err?.response?.data?.message || 'Request failed. Please make sure backend service is running.'
+      toast.error(errorMsg)
       setMessages(prev => prev.slice(0, -1))
     } finally {
       setLoading(false)

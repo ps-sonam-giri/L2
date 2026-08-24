@@ -136,6 +136,64 @@ async def test_agent_decide_node_injects_student_profile(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_agent_decide_node_undergraduate_profile_preserves_class12(monkeypatch):
+    """Verify production shape undergraduate profile (profile_type='undergraduate', class_12_percentage=92) is preserved in prompt."""
+    from agents.orchestrator import agent_decide_node
+
+    captured_prompts = []
+
+    async def mock_ainvoke_llm(prompt, fast=False):
+        captured_prompts.append(prompt)
+        resp = '{"thought": "Searching bachelor unis", "action": "search_universities", "action_input": {"country": "USA"}}'
+        return resp, 100
+
+    monkeypatch.setattr("agents.orchestrator.ainvoke_llm", mock_ainvoke_llm)
+
+    state: AgentState = {
+        "user_query": "Recommend Bachelor CS programs",
+        "student_profile": {
+            "profile_type": "undergraduate",
+            "class_12_percentage": 92.0,
+            "sat_score": 1450,
+            "total_budget_usd": 30000,
+        },
+        "turn_count": 0,
+        "observations": [],
+    }
+
+    res = await agent_decide_node(state)
+
+    assert len(captured_prompts) == 1
+    assert "92" in captured_prompts[0]
+    assert "1450" in captured_prompts[0]
+    assert res["pending_action"]["tool"] == "search_universities"
+
+
+@pytest.mark.asyncio
+async def test_agent_decide_node_rejects_unregistered_tool_action(monkeypatch):
+    """Verify action='university_agent' (prompt typo / unknown action) fails closed with execution error."""
+    from agents.orchestrator import agent_decide_node
+
+    async def mock_ainvoke_llm(prompt, fast=False):
+        resp = '{"thought": "Calling agent", "action": "university_agent", "action_input": {"country": "Germany"}}'
+        return resp, 100
+
+    monkeypatch.setattr("agents.orchestrator.ainvoke_llm", mock_ainvoke_llm)
+
+    state: AgentState = {
+        "user_query": "Find universities",
+        "student_profile": {"cgpa": 8.0},
+        "turn_count": 0,
+    }
+
+    res = await agent_decide_node(state)
+
+    assert res["verifier_passed"] is False
+    assert res["pending_action"] is None
+    assert "Execution Error" in res["message"]
+
+
+@pytest.mark.asyncio
 async def test_agent_decide_node_malformed_json_fail_closed(monkeypatch):
     """Verify non-JSON model response fails closed with verifier_passed=False and error message."""
     from agents.orchestrator import agent_decide_node
@@ -215,3 +273,64 @@ async def test_verifier_reflection_correction_cycle(monkeypatch):
     assert "CGPA Violation" in captured_prompts[0]
     assert "Corrected recommendation" in res["message"]
 
+
+@pytest.mark.asyncio
+async def test_compiled_graph_full_react_verifier_correction_loop(monkeypatch):
+    """
+    Full end-to-end compiled graph integration test:
+    Executes get_workflow().ainvoke(...) through decide -> tool -> observe -> verifier critique -> corrected finish -> verifier pass -> END.
+    """
+    from agents.orchestrator import get_workflow
+
+    llm_turn_calls = 0
+
+    async def mock_ainvoke_llm(prompt, fast=False):
+        nonlocal llm_turn_calls
+        llm_turn_calls += 1
+
+        if llm_turn_calls == 1:
+            # Turn 1: Decide to search universities
+            resp = '{"thought": "Searching universities for Germany", "action": "search_universities", "action_input": {"country": "Germany"}}'
+        elif llm_turn_calls == 2:
+            # Turn 2: Output answer with budget violation (tuition 40000 vs budget 20000)
+            resp = '{"thought": "Finishing with recommendation", "action": "finish", "final_answer": "Recommend Expensive Uni with $40,000 tuition."}'
+        else:
+            # Turn 3: Receive verifier critique and correct final answer
+            resp = '{"thought": "Correcting recommendation per budget critique", "action": "finish", "final_answer": "Corrected Executive Brief: Recommend TU Munich with $1,000 tuition."}'
+        return resp, 100
+
+    async def mock_execute_tool(name, args):
+        return {
+            "tool": name,
+            "observation": [
+                {"name": "Expensive Uni", "avg_tuition_usd_per_year": 40000.0, "min_cgpa": 7.0, "eligible": True},
+                {"name": "TU Munich", "avg_tuition_usd_per_year": 1000.0, "min_cgpa": 7.0, "eligible": True},
+            ],
+        }
+
+    monkeypatch.setattr("agents.orchestrator.ainvoke_llm", mock_ainvoke_llm)
+    monkeypatch.setattr("agents.orchestrator.execute_tool", mock_execute_tool)
+
+    initial_state: AgentState = {
+        "user_query": "Recommend CS programs in Germany under 20k budget",
+        "student_profile": {"cgpa": 8.5, "total_budget_usd": 20000},
+        "turn_count": 0,
+        "max_turns": 6,
+        "pending_action": None,
+        "observations": [],
+        "recommended_universities": [],
+        "verifier_passed": True,
+        "verifier_critique": "",
+        "agents_executed": [],
+        "total_tokens_used": 0,
+    }
+
+    workflow = get_workflow()
+    final_state = await workflow.ainvoke(initial_state)
+
+    # Validate complete loop trace
+    assert llm_turn_calls == 3
+    assert final_state["verifier_passed"] is True
+    assert "search_universities" in final_state["agents_executed"]
+    assert "orchestrator_agent" in final_state["agents_executed"]
+    assert "TU Munich" in final_state["message"]

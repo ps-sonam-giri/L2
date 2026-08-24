@@ -55,23 +55,35 @@ REGISTERED_TOOLS = {
 
 def get_tool_schemas() -> List[Dict[str, Any]]:
     """Return JSON schemas for all registered local tools and active MCP server-discovered schemas."""
-    schemas = [
-        {
-            "name": tool["name"],
-            "description": tool["description"],
-            "parameters": tool["input_schema"],
-        }
-        for tool in REGISTERED_TOOLS.values()
-    ]
-    if getattr(mcp_client, "discovered_schemas", None):
-        existing_names = {s["name"] for s in schemas}
-        for name, mcp_tool in mcp_client.discovered_schemas.items():
-            if name not in existing_names:
-                schemas.append({
-                    "name": name,
-                    "description": mcp_tool.get("description", ""),
-                    "parameters": mcp_tool.get("inputSchema", mcp_tool.get("parameters", {})),
-                })
+    schemas = []
+    registered_names = set(REGISTERED_TOOLS.keys())
+
+    # 1. Add registered local tools (reconciling with discovered MCP schemas if available)
+    discovered = getattr(mcp_client, "discovered_schemas", {}) or {}
+    for tool in REGISTERED_TOOLS.values():
+        mcp_tool = discovered.get(tool["name"])
+        if mcp_tool and ("parameters" in mcp_tool or "inputSchema" in mcp_tool):
+            params = mcp_tool.get("inputSchema", mcp_tool.get("parameters"))
+            schemas.append({
+                "name": tool["name"],
+                "description": mcp_tool.get("description", tool["description"]),
+                "parameters": params,
+            })
+        else:
+            schemas.append({
+                "name": tool["name"],
+                "description": tool["description"],
+                "parameters": tool["input_schema"],
+            })
+
+    # 2. Append newly discovered remote MCP schemas
+    for name, mcp_tool in discovered.items():
+        if name not in registered_names:
+            schemas.append({
+                "name": name,
+                "description": mcp_tool.get("description", ""),
+                "parameters": mcp_tool.get("inputSchema", mcp_tool.get("parameters", {})),
+            })
     return schemas
 
 
@@ -110,7 +122,12 @@ async def execute_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
     """
     tool = REGISTERED_TOOLS.get(name)
     if not tool:
-        return {"error": f"Tool '{name}' not found. Available tools: {list(REGISTERED_TOOLS.keys())}"}
+        # Check if tool is available via active MCP discovery
+        if getattr(mcp_client, "discovered_schemas", None) and name in mcp_client.discovered_schemas:
+            mcp_result = await mcp_client.call_mcp_tool(name, args)
+            if mcp_result is not None:
+                return mcp_result
+        return {"error": f"Tool '{name}' not found. Available tools: {[s['name'] for s in get_tool_schemas()]}"}
 
     # Input Schema Validation
     validated_args = args
@@ -129,5 +146,6 @@ async def execute_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
 
     # 2. Fallback path: Direct local function handler
     return await execute_local_tool(name, validated_args)
+
 
 

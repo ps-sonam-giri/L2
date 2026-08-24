@@ -183,8 +183,9 @@ async def list_universities(
     country: Optional[str] = Query(None),
     search: Optional[str] = Query(None),
     max_tuition: Optional[float] = Query(None),
+    institution_type: Optional[str] = Query(None),
     live: bool = Query(False),
-    limit: int = Query(50, le=500),
+    limit: int = Query(200, le=500),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -209,6 +210,9 @@ async def list_universities(
                     Country.name.ilike(f"%{search}%")
                 )
             )
+        if institution_type and institution_type != "All":
+            query = query.where(University.institution_type.ilike(f"%{institution_type}%"))
+
         if max_tuition:
             query = query.where(University.avg_tuition_usd_per_year <= max_tuition)
 
@@ -220,6 +224,8 @@ async def list_universities(
             res = []
             for u in unis:
                 c_name = u.country.name if u.country else None
+                inst_type = u.institution_type or "Public"
+
                 media = UNIVERSITY_MEDIA_BACKEND.get(u.name, {
                     "image": "https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=800&q=80",
                     "flag": get_country_flag(c_name),
@@ -232,6 +238,7 @@ async def list_universities(
                     "short_name": u.short_name,
                     "country": c_name,
                     "location_city": u.location_city,
+                    "institution_type": inst_type,
                     "qs_world_rank": u.qs_world_rank,
                     "acceptance_rate": u.acceptance_rate,
                     "avg_tuition_usd_per_year": u.avg_tuition_usd_per_year,
@@ -241,7 +248,7 @@ async def list_universities(
                     "intake_months": u.intake_months,
                     "has_scholarships": u.has_scholarships,
                     "graduate_employment_rate": u.graduate_employment_rate,
-                    "image_url": media["image"],
+                    "image_url": u.image_url or media["image"],
                     "country_flag": media["flag"] or get_country_flag(c_name),
                     "offered_scholarships": media["offered"],
                     "accepted_scholarships": media["accepted"],

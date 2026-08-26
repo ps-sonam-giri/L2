@@ -206,8 +206,11 @@ function calculateEvaluationMatrix(profile: any) {
 
 export default function ProfilePage() {
   const qc = useQueryClient()
-  const [profileType, setProfileType] = useState<'undergraduate' | 'postgraduate'>('undergraduate')
-  const [hasSelectedDegree, setHasSelectedDegree] = useState<boolean>(false)
+  const [profileType, setProfileType] = useState<'undergraduate' | 'postgraduate'>(() => {
+    const saved = localStorage.getItem('edupilot_active_profile_type')
+    return (saved === 'postgraduate' || saved === 'undergraduate') ? saved : 'undergraduate'
+  })
+  const [hasSelectedDegree, setHasSelectedDegree] = useState<boolean>(true)
   const [selectedCountries, setSelectedCountries] = useState<string[]>([])
   const [saved, setSaved] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
@@ -264,41 +267,17 @@ export default function ProfilePage() {
     )
   }
 
-  const [pendingSwitchType, setPendingSwitchType] = useState<'undergraduate' | 'postgraduate' | null>(null)
-  const [showSwitchModal, setShowSwitchModal] = useState<boolean>(false)
-
   const handleProfileTypeChange = (type: 'undergraduate' | 'postgraduate') => {
     setProfileType(type)
     setHasSelectedDegree(true)
+    localStorage.setItem('edupilot_active_profile_type', type)
     setValue('profile_type', type)
   }
 
   const requestProfileSwitch = (targetType: 'undergraduate' | 'postgraduate') => {
-    if (targetType === profileType && hasSelectedDegree) return
-
-    // If current profile has saved data, ask user to confirm deletion before switching
-    if (profile && (profile.class_12_percentage || profile.cgpa || profile.course_interest || profile.total_budget_usd)) {
-      setPendingSwitchType(targetType)
-      setShowSwitchModal(true)
-    } else {
-      handleProfileTypeChange(targetType)
-    }
-  }
-
-  const confirmDeleteAndSwitch = async () => {
-    if (!pendingSwitchType) return
-    try {
-      await profileApi.delete(profileType)
-      toast.success(`Previous ${profileType === 'undergraduate' ? 'Graduation (12th Pass)' : 'Postgraduate (Master\'s)'} profile deleted to prevent data collision!`)
-    } catch {
-      // Ignore if not found
-    }
-    qc.invalidateQueries({ queryKey: ['profile', profileType] })
-    qc.invalidateQueries({ queryKey: ['profile', pendingSwitchType] })
-
-    handleProfileTypeChange(pendingSwitchType)
-    setShowSwitchModal(false)
-    setPendingSwitchType(null)
+    if (targetType === profileType) return
+    handleProfileTypeChange(targetType)
+    toast.success(`Switched to ${targetType === 'undergraduate' ? 'Graduation (Class 12th Pass)' : 'Postgraduate (Master\'s & PhD)'} Profile!`)
   }
 
   const mutation = useMutation({
@@ -339,6 +318,7 @@ export default function ProfilePage() {
       return profile ? profileApi.update(clean) : profileApi.create(clean)
     },
     onSuccess: (res) => {
+      localStorage.setItem('edupilot_active_profile_type', profileType)
       toast.success(`${profileType === 'undergraduate' ? 'Graduation (12th Pass)' : 'Postgraduate (Master/PhD)'} Profile saved separately!`)
       setSaved(true)
       setTimeout(() => setSaved(false), 3000)
@@ -518,8 +498,51 @@ export default function ProfilePage() {
           onClick={() => requestProfileSwitch(profileType === 'undergraduate' ? 'postgraduate' : 'undergraduate')}
           className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold border border-white/20 transition-all shrink-0 flex items-center gap-1.5 self-start sm:self-center"
         >
-          <span>🔄 Switch to {profileType === 'undergraduate' ? 'Master\'s & PhD' : 'Graduation (12th Pass)'}</span>
+          <span>🔄 Switch Profile</span>
         </button>
+      </div>
+
+      {/* Profile Mode Toggle Tabs */}
+      <div className="flex items-center gap-2 p-1.5 bg-slate-100/80 rounded-2xl border border-slate-200/80">
+        <button
+          type="button"
+          onClick={() => requestProfileSwitch('undergraduate')}
+          className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${
+            profileType === 'undergraduate'
+              ? 'bg-white text-brand-600 shadow-sm border border-slate-200/60'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+          }`}
+        >
+          <span>🎓 Graduation Profile (Class 12th Pass)</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => requestProfileSwitch('postgraduate')}
+          className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${
+            profileType === 'postgraduate'
+              ? 'bg-white text-brand-600 shadow-sm border border-slate-200/60'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+          }`}
+        >
+          <span>🔬 Postgraduate Profile (Master's & PhD)</span>
+        </button>
+      </div>
+
+      {/* Standalone Profile Completeness Banner */}
+      <div className="p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl flex items-start gap-3 text-emerald-950 shadow-xs">
+        <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+        <div className="text-xs space-y-1">
+          <p className="font-bold text-emerald-900 text-sm">
+            {profileType === 'postgraduate'
+              ? '🔬 Postgraduate (Master\'s & PhD) Profile Active & Complete'
+              : '🎓 Graduation (Class 12th Pass) Profile Active & Complete'}
+          </p>
+          <p className="text-emerald-800 leading-relaxed">
+            {profileType === 'postgraduate'
+              ? 'Your Postgraduate profile is 100% standalone. You DO NOT need to fill out the Class 12th Graduation profile. AI Copilot will generate all university recommendations, scholarship matches, and PDF executive briefs tailored specifically to your Master\'s & PhD target.'
+              : 'Your Graduation profile is 100% standalone. You DO NOT need to fill out the Postgraduate profile. AI Copilot will generate all university recommendations, scholarship matches, and PDF executive briefs tailored specifically to your Bachelor degree target.'}
+          </p>
+        </div>
       </div>
 
       {/* AI Candidate Evaluation Matrix Scorecard */}
@@ -556,7 +579,14 @@ export default function ProfilePage() {
         </div>
       </div>
 
-      <form onSubmit={handleSubmit(d => mutation.mutate(d))} className="space-y-6">
+      <form onSubmit={handleSubmit(d => {
+        NUMBER_FIELDS.forEach((key) => {
+          if (d[key] !== null && d[key] !== undefined && d[key] !== '') {
+            d[key] = Math.max(0, Number(d[key]))
+          }
+        })
+        mutation.mutate(d)
+      })} className="space-y-6">
 
         {/* DYNAMIC ACADEMIC SECTION */}
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="card">
@@ -573,7 +603,7 @@ export default function ProfilePage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="label">Class 12th Board Score (%)</label>
-                <input {...register('class_12_percentage')} type="number" step="0.1" placeholder="88.5" className="input" />
+                <input {...register('class_12_percentage')} type="number" min="0" max="100" step="0.1" placeholder="88.5" className="input" />
               </div>
               <div>
                 <label className="label">Board Academic Stream</label>
@@ -589,7 +619,7 @@ export default function ProfilePage() {
               </div>
               <div>
                 <label className="label">Class 10th Score (%)</label>
-                <input {...register('class_10_percentage')} type="number" step="0.1" placeholder="90.0" className="input" />
+                <input {...register('class_10_percentage')} type="number" min="0" max="100" step="0.1" placeholder="90.0" className="input" />
               </div>
               <div>
                 <label className="label">School Name & Board</label>
@@ -600,7 +630,7 @@ export default function ProfilePage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="label">CGPA</label>
-                <input {...register('cgpa')} type="number" step="0.01" placeholder="8.5" className="input" />
+                <input {...register('cgpa')} type="number" min="0" max="10" step="0.01" placeholder="8.5" className="input" />
               </div>
               <div>
                 <label className="label">CGPA Scale</label>
@@ -619,11 +649,11 @@ export default function ProfilePage() {
               </div>
               <div>
                 <label className="label">Graduation Year</label>
-                <input {...register('graduation_year')} type="number" placeholder="2024" className="input" />
+                <input {...register('graduation_year')} type="number" min="1900" max="2100" placeholder="2024" className="input" />
               </div>
               <div>
                 <label className="label">Backlogs</label>
-                <input {...register('backlogs')} type="number" placeholder="0" className="input" />
+                <input {...register('backlogs')} type="number" min="0" placeholder="0" className="input" />
               </div>
               <div className="md:col-span-2">
                 <label className="label">University / College</label>
@@ -644,33 +674,33 @@ export default function ProfilePage() {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <div>
               <label className="label">IELTS Score</label>
-              <input {...register('ielts_score')} type="number" step="0.5" placeholder="7.0" className="input" />
+              <input {...register('ielts_score')} type="number" min="0" max="9" step="0.5" placeholder="7.0" className="input" />
             </div>
             <div>
               <label className="label">TOEFL Score</label>
-              <input {...register('toefl_score')} type="number" placeholder="95" className="input" />
+              <input {...register('toefl_score')} type="number" min="0" max="120" placeholder="95" className="input" />
             </div>
 
             {profileType === 'undergraduate' ? (
               <>
                 <div>
                   <label className="label">SAT Score (400-1600)</label>
-                  <input {...register('sat_score')} type="number" placeholder="1380" className="input" />
+                  <input {...register('sat_score')} type="number" min="0" max="1600" placeholder="1380" className="input" />
                 </div>
                 <div>
                   <label className="label">ACT Score (1-36)</label>
-                  <input {...register('act_score')} type="number" placeholder="30" className="input" />
+                  <input {...register('act_score')} type="number" min="0" max="36" placeholder="30" className="input" />
                 </div>
               </>
             ) : (
               <>
                 <div>
                   <label className="label">GRE Score</label>
-                  <input {...register('gre_score')} type="number" placeholder="315" className="input" />
+                  <input {...register('gre_score')} type="number" min="0" max="340" placeholder="315" className="input" />
                 </div>
                 <div>
                   <label className="label">GMAT Score</label>
-                  <input {...register('gmat_score')} type="number" placeholder="680" className="input" />
+                  <input {...register('gmat_score')} type="number" min="0" max="800" placeholder="680" className="input" />
                 </div>
               </>
             )}
@@ -737,7 +767,7 @@ export default function ProfilePage() {
           <div className="grid md:grid-cols-2 gap-4">
             <div>
               <label className="label">Total Budget (USD)</label>
-              <input {...register('total_budget_usd')} type="number" placeholder="60000" className="input" />
+              <input {...register('total_budget_usd')} type="number" min="0" placeholder="60000" className="input" />
               <p className="text-xs text-gray-400 mt-1">Total budget allocation for degree duration</p>
             </div>
             <div>
@@ -885,54 +915,6 @@ export default function ProfilePage() {
         </div>
 
       </form>
-
-      {/* Profile Path Switch & Delete Confirmation Modal */}
-      {showSwitchModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <motion.div
-            initial={{ scale: 0.95, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            className="bg-white rounded-3xl p-6 max-w-md w-full space-y-4 shadow-2xl border border-slate-100"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-6 h-6 text-amber-600" />
-              </div>
-              <div>
-                <h3 className="font-bold text-slate-900 text-base">Delete Previous Profile & Switch Path?</h3>
-                <p className="text-xs text-slate-500">Action required to prevent profile data collision</p>
-              </div>
-            </div>
-
-            <div className="p-3.5 bg-amber-50/90 rounded-2xl border border-amber-200 text-xs text-amber-900 space-y-2 leading-relaxed">
-              <p>
-                You currently have an active <strong>{profileType === 'undergraduate' ? 'Graduation (Class 12th Pass)' : 'Postgraduate (Master\'s & PhD)'}</strong> profile saved.
-              </p>
-              <p>
-                To switch to <strong>{pendingSwitchType === 'undergraduate' ? 'Graduation (Class 12th Pass)' : 'Postgraduate (Master\'s & PhD)'}</strong>, your previous <strong>{profileType === 'undergraduate' ? 'Graduation' : 'Postgraduate'}</strong> profile data will be deleted from the database to prevent cross-profile data collision.
-              </p>
-            </div>
-
-            <div className="flex items-center justify-end gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => { setShowSwitchModal(false); setPendingSwitchType(null); }}
-                className="btn-secondary text-xs px-4 py-2.5 rounded-xl font-semibold"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={confirmDeleteAndSwitch}
-                className="bg-red-600 hover:bg-red-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition-all shadow-sm flex items-center gap-1.5"
-              >
-                <Trash2 className="w-4 h-4" />
-                <span>Delete Previous & Proceed</span>
-              </button>
-            </div>
-          </motion.div>
-        </div>
-      )}
 
       {/* Delete Confirmation Modal */}
       {showDeleteConfirm && (

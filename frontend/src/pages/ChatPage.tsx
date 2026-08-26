@@ -177,11 +177,13 @@ export default function ChatPage() {
   const bottomRef = useRef<HTMLDivElement>(null)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
+  const storedProfileType = (localStorage.getItem('edupilot_active_profile_type') as 'undergraduate' | 'postgraduate') || 'undergraduate'
+
   const { data: profile } = useQuery({
-    queryKey: ['profile'],
-    queryFn: () => profileApi.get().then((r: any) => r.data).catch(() => null),
+    queryKey: ['profile', storedProfileType],
+    queryFn: () => profileApi.get(storedProfileType).then((r: any) => r.data).catch(() => null),
   })
-  const activeProfileType = profile?.profile_type || 'undergraduate'
+  const activeProfileType = storedProfileType
 
   // Load session list
   const { data: sessions = [] } = useQuery({
@@ -362,8 +364,11 @@ export default function ChatPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <div className="text-xs text-gray-400 bg-gray-100 px-3 py-1.5 rounded-full flex items-center gap-1.5">
-              <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
+            <div className="text-xs text-brand-700 bg-brand-50 border border-brand-200 px-3 py-1.5 rounded-full flex items-center gap-1.5 font-semibold shadow-2xs">
+              <span>{activeProfileType === 'postgraduate' ? '🔬 Grounded in Master\'s / PhD Profile' : '🎓 Grounded in Class 12th Profile'}</span>
+            </div>
+            <div className="text-xs text-gray-500 bg-gray-100 px-3 py-1.5 rounded-full flex items-center gap-1.5 font-medium">
+              <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               Gemini Active
             </div>
             <button onClick={startNewChat} className="btn-secondary text-xs py-1.5 px-3 flex items-center gap-1.5">

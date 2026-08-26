@@ -3,7 +3,7 @@
 import uuid
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, field_serializer
+from pydantic import BaseModel, field_serializer, field_validator
 
 
 class ProfileCreateRequest(BaseModel):
@@ -35,6 +35,24 @@ class ProfileCreateRequest(BaseModel):
     work_description: Optional[str] = None
 
     model_config = {"extra": "ignore"}
+
+    @field_validator(
+        "class_12_percentage", "class_10_percentage", "cgpa", "cgpa_scale",
+        "backlogs", "ielts_score", "toefl_score", "pte_score", "sat_score",
+        "act_score", "gre_score", "gmat_score", "total_budget_usd", "work_experience_years",
+        mode="before"
+    )
+    @classmethod
+    def ensure_non_negative(cls, v: Any) -> Any:
+        if v is not None and v != "":
+            try:
+                val_num = float(v)
+                if val_num < 0:
+                    return 0.0 if isinstance(v, float) else 0
+                return val_num if isinstance(v, float) else int(val_num)
+            except (ValueError, TypeError):
+                pass
+        return v
 
 
 class ProfileUpdateRequest(ProfileCreateRequest):

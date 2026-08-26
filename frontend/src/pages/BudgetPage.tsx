@@ -395,7 +395,7 @@ export default function BudgetPage() {
                 type="number"
                 min={0}
                 value={tuitionPerYear}
-                onChange={(e) => setTuitionPerYear(Number(e.target.value))}
+                onChange={(e) => setTuitionPerYear(Math.max(0, Number(e.target.value)))}
                 className="input"
               />
             </div>
@@ -405,7 +405,7 @@ export default function BudgetPage() {
                 type="number"
                 min={0}
                 value={livingMonthly}
-                onChange={(e) => setLivingMonthly(Number(e.target.value))}
+                onChange={(e) => setLivingMonthly(Math.max(0, Number(e.target.value)))}
                 className="input"
               />
             </div>
@@ -435,7 +435,7 @@ export default function BudgetPage() {
             <label className="label">Scholarship Deduction (×$1,000 USD)</label>
             <input
               type="range" min={0} max={50} value={scholarship}
-              onChange={(e) => setScholarship(Number(e.target.value))}
+              onChange={(e) => setScholarship(Math.max(0, Number(e.target.value)))}
               className="w-full accent-brand-500"
             />
             <div className="flex justify-between text-xs text-gray-400 mt-1">

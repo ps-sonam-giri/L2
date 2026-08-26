@@ -24,7 +24,7 @@ export default function App() {
 
   return (
     <>
-      {showSplash && <SplashScreen durationSeconds={5} onComplete={handleSplashComplete} />}
+      {showSplash && <SplashScreen durationSeconds={3} onComplete={handleSplashComplete} />}
 
       <Routes>
         <Route path="/" element={<Layout />}>

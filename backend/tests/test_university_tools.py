@@ -32,6 +32,10 @@ def test_university_fact_extraction_utility():
     assert extract_tuition_from_text(text) == 50000.0
     assert extract_min_cgpa_from_text(text) == 9.0
 
+    # 4.0 GPA scale conversion test (3.5/4.0 -> 8.75/10.0)
+    gpa_4_scale_text = "Admission requires minimum 3.5/4.0 GPA."
+    assert extract_min_cgpa_from_text(gpa_4_scale_text) == 8.75
+
     unspecified = "TUM is a top public research university in Munich, Germany."
     assert extract_tuition_from_text(unspecified) is None
     assert extract_min_cgpa_from_text(unspecified) is None
@@ -56,10 +60,13 @@ async def test_search_universities_tool_unmentioned_facts_are_none():
         assert len(res) == 1
         assert res[0]["name"] == "Technical University of Munich"
         assert res[0]["url"] == "https://www.tum.de"
-        # Facts unstated in text must be None, NOT copied from user limits
+        # Facts unstated in text must be None
         assert res[0]["min_cgpa"] is None
         assert res[0]["avg_tuition_usd_per_year"] is None
-        assert res[0]["eligible"] is True
+        # Strict 3-state eligibility: missing facts mean status='unknown' and eligible=False
+        assert res[0]["eligibility_status"] == "unknown"
+        assert res[0]["eligible"] is False
+        assert "avg_tuition_usd_per_year" in res[0]["missing_requirements"]
 
 
 @pytest.mark.asyncio
@@ -86,4 +93,5 @@ async def test_search_universities_tool_contradiction_probe():
         item = res[0]
         assert item["avg_tuition_usd_per_year"] == 50000.0
         assert item["min_cgpa"] == 9.0
+        assert item["eligibility_status"] == "ineligible"
         assert item["eligible"] is False

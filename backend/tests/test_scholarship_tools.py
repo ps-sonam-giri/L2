@@ -51,10 +51,13 @@ async def test_search_scholarships_tool_unmentioned_facts_are_none():
         assert isinstance(res, list)
         assert len(res) == 1
         assert res[0]["name"] == "DAAD Master Studies Scholarship"
-        # Facts unstated in text must be None, NOT hardcoded 5000.0 or 6.0
+        # Facts unstated in text must be None
         assert res[0]["min_cgpa"] is None
         assert res[0]["award_amount_usd"] is None
-        assert res[0]["is_eligible"] is True
+        # Strict 3-state eligibility: missing requirements mean status='unknown' and is_eligible=False
+        assert res[0]["eligibility_status"] == "unknown"
+        assert res[0]["is_eligible"] is False
+        assert "min_cgpa" in res[0]["missing_requirements"]
 
 
 @pytest.mark.asyncio
@@ -81,4 +84,5 @@ async def test_search_scholarships_tool_contradiction_probe():
         item = res[0]
         assert item["award_amount_usd"] == 1000.0
         assert item["min_cgpa"] == 9.0
+        assert item["eligibility_status"] == "ineligible"
         assert item["is_eligible"] is False

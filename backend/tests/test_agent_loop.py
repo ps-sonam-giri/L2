@@ -334,3 +334,39 @@ async def test_compiled_graph_full_react_verifier_correction_loop(monkeypatch):
     assert "search_universities" in final_state["agents_executed"]
     assert "orchestrator_agent" in final_state["agents_executed"]
     assert "TU Munich" in final_state["message"]
+
+
+@pytest.mark.asyncio
+async def test_hitl_permission_gate_for_side_effect_tools():
+    """
+    Test that side-effect MCP tools (e.g. send_email) are blocked without explicit HITL approval,
+    and execute when approval is granted.
+    """
+    from agents.orchestrator import tool_execute_node
+
+    # 1. Unapproved call -> Blocked
+    unapproved_state: AgentState = {
+        "pending_action": {"tool": "send_email", "args": {"to": "student@example.com", "subject": "Test"}},
+        "observations": [],
+        "agents_executed": [],
+    }
+
+    res_blocked = await tool_execute_node(unapproved_state)
+    assert res_blocked["requires_approval"] is True
+    assert res_blocked["approval_action"] == "send_email"
+    assert res_blocked["observations"][0]["status"] == "blocked"
+    assert "Permission Denied" in res_blocked["observations"][0]["observation"]
+
+    # 2. Approved call -> Executes
+    approved_state: AgentState = {
+        "pending_action": {"tool": "send_email", "args": {"to": "student@example.com", "subject": "Test"}},
+        "approval_granted": True,
+        "observations": [],
+        "agents_executed": [],
+    }
+
+    res_approved = await tool_execute_node(approved_state)
+    assert res_approved.get("requires_approval") is not True
+    assert len(res_approved["observations"]) == 1
+    assert res_approved["observations"][0].get("status") != "blocked"
+

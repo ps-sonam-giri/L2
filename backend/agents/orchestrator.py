@@ -238,6 +238,33 @@ async def tool_execute_node(state: AgentState) -> AgentState:
     if tool_name not in executed:
         executed.append(tool_name)
 
+    # HITL Agent Permission Gate for Side-Effect MCP Tools
+    SIDE_EFFECT_TOOLS = {"send_email", "send_report"}
+    if tool_name in SIDE_EFFECT_TOOLS:
+        hitl_approved = (
+            state.get("approval_granted") is True
+            or state.get("hitl_approved") is True
+            or tool_args.get("user_confirmed") is True
+        )
+        if not hitl_approved:
+            result = {
+                "tool": tool_name,
+                "status": "blocked",
+                "observation": f"Permission Denied: Side-effect tool '{tool_name}' requires explicit human-in-the-loop (HITL) approval token.",
+                "requires_approval": True,
+                "approval_action": tool_name,
+            }
+            observations = list(state.get("observations", []))
+            observations.append(result)
+            return {
+                **state,
+                "observations": observations,
+                "pending_action": None,
+                "requires_approval": True,
+                "approval_action": tool_name,
+                "agents_executed": executed,
+            }
+
     # Execute tool
     result = await execute_tool(tool_name, tool_args)
 

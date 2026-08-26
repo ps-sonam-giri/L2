@@ -267,7 +267,7 @@ async def verifier_node(
             )
 
     # ========================================================
-    # 2. BUDGET VERIFICATION
+    # 2. BUDGET VERIFICATION & FACTUAL CLAIM MATCHING
     # ========================================================
 
     for university in unis:
@@ -282,13 +282,29 @@ async def verifier_node(
         )
 
         if tuition > student_budget:
-
             violations.append(
                 f"Budget Violation: University "
                 f"'{university.get('name')}' tuition "
                 f"(${tuition:,.0f}/yr) exceeds student "
                 f"budget (${student_budget:,.0f}/yr)."
             )
+
+        # Factual Grounding Check: If text claims a specific tuition for this uni, ensure it matches observation
+        if candidate_message and tuition > 0:
+            # Look for dollar amounts mentioned near the university name or in sentences containing the uni
+            sentences = [s for s in candidate_message.split('.') if uni_name in s.lower() or 'tuition' in s.lower()]
+            for sentence in sentences:
+                d_matches = re.findall(r'\$(\d{1,3}(?:,\d{3})+|\d+)', sentence)
+                for d_str in d_matches:
+                    claimed_val = float(d_str.replace(",", ""))
+                    if 500 <= claimed_val <= 200000 and abs(claimed_val - tuition) > 100:
+                        # Allow multi-year or living cost references if explicitly labeled
+                        if not any(k in sentence.lower() for k in ["living", "total", "2-year", "loan", "roi"]):
+                            violations.append(
+                                f"Factual Grounding Violation: Response claims tuition of ${claimed_val:,.0f} for "
+                                f"'{university.get('name')}', but tool observation states ${tuition:,.0f}. "
+                                f"You MUST state the exact observed tuition amount."
+                            )
 
     # ========================================================
     # 3. MESSAGE CLAIM INSPECTION

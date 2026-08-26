@@ -36,9 +36,23 @@ def extract_scholarship_award_from_text(text: str) -> Optional[float]:
 
 
 def extract_scholarship_min_cgpa_from_text(text: str) -> Optional[float]:
-    """Extract required minimum CGPA/GPA for scholarship from source text if present."""
+    """Extract required minimum CGPA/GPA for scholarship with 4.0 vs 10.0 scale detection."""
     if not text:
         return None
+
+    # Check for explicit scale like "3.5/4.0" or "3.5 out of 4"
+    scale_match = re.search(r'([\d]+\.?[\d]*)\s*(?:\/|out of)\s*(4\.0|4|10\.0|10)', text, re.IGNORECASE)
+    if scale_match:
+        try:
+            score = float(scale_match.group(1))
+            scale = float(scale_match.group(2))
+            if scale == 4.0 or scale == 4:
+                return round(min(10.0, (score / 4.0) * 10.0), 2)
+            elif scale == 10.0 or scale == 10:
+                return round(min(10.0, score), 2)
+        except ValueError:
+            pass
+
     patterns = [
         r'(?:minimum|min|req|required)?\s*cgpa[^\d]*?([\d]+\.?[\d]*)',
         r'gpa[^\d]*?([\d]+\.?[\d]*)',
@@ -53,6 +67,38 @@ def extract_scholarship_min_cgpa_from_text(text: str) -> Optional[float]:
             except ValueError:
                 pass
     return None
+
+
+def compute_scholarship_eligibility(
+    user_cgpa: Optional[float],
+    req_cgpa: Optional[float],
+) -> Dict[str, Any]:
+    """
+    Computes strict 3-state scholarship eligibility: 'eligible', 'ineligible', or 'unknown'.
+    Missing requirements are NEVER treated as eligible.
+    """
+    if user_cgpa is not None and req_cgpa is None:
+        return {
+            "eligibility_status": "unknown",
+            "is_eligible": False,  # Strict: missing facts are NOT eligible
+            "missing_requirements": ["min_cgpa"],
+            "reason": "Scholarship source snippet does not state minimum CGPA requirement.",
+        }
+
+    if user_cgpa is None or user_cgpa >= req_cgpa:
+        return {
+            "eligibility_status": "eligible",
+            "is_eligible": True,
+            "missing_requirements": [],
+            "reason": "CGPA requirement satisfied.",
+        }
+    else:
+        return {
+            "eligibility_status": "ineligible",
+            "is_eligible": False,
+            "missing_requirements": [],
+            "reason": f"Required CGPA ({req_cgpa}) exceeds student CGPA ({user_cgpa}).",
+        }
 
 
 async def _search_local_db_scholarships(
@@ -78,14 +124,17 @@ async def _search_local_db_scholarships(
 
             results = []
             for s in schol:
-                is_eligible = (cgpa is None or s.min_cgpa is None or cgpa >= s.min_cgpa)
+                elig = compute_scholarship_eligibility(user_cgpa=cgpa, req_cgpa=s.min_cgpa)
 
                 results.append({
                     "name": s.name,
                     "country": country or "Global",
                     "min_cgpa": s.min_cgpa,
                     "award_amount_usd": s.amount_usd,
-                    "is_eligible": is_eligible,
+                    "eligibility_status": elig["eligibility_status"],
+                    "is_eligible": elig["is_eligible"],
+                    "missing_requirements": elig["missing_requirements"],
+                    "eligibility_reason": elig["reason"],
                     "content_snippet": f"Provider: {s.provider}. Amount: ${s.amount_usd or 'N/A'}. Details: {s.description or s.name}",
                     "url": s.application_url or f"https://www.google.com/search?q={s.name.replace(' ', '+')}",
                     "source": "EduPilot Verified Database",
@@ -124,14 +173,17 @@ async def search_scholarships_tool(
             award_usd = extract_scholarship_award_from_text(full_text)
             req_cgpa = extract_scholarship_min_cgpa_from_text(full_text)
 
-            is_eligible = True if (cgpa is None or req_cgpa is None) else (cgpa >= req_cgpa)
+            elig = compute_scholarship_eligibility(user_cgpa=cgpa, req_cgpa=req_cgpa)
 
             results.append({
                 "name": title,
                 "country": country or "Global",
                 "min_cgpa": req_cgpa,
                 "award_amount_usd": award_usd,
-                "is_eligible": is_eligible,
+                "eligibility_status": elig["eligibility_status"],
+                "is_eligible": elig["is_eligible"],
+                "missing_requirements": elig["missing_requirements"],
+                "eligibility_reason": elig["reason"],
                 "content_snippet": snippet[:300],
                 "url": r.get("url"),
                 "source": "Tavily Live Web Engine",

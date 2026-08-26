@@ -14,7 +14,7 @@ const LOADING_STEPS = [
   { text: 'Preparing Personalized AI Study Abroad Dashboard...', icon: ShieldCheck },
 ]
 
-export default function SplashScreen({ onComplete, durationSeconds = 5 }: SplashScreenProps) {
+export default function SplashScreen({ onComplete, durationSeconds = 3 }: SplashScreenProps) {
   const [progress, setProgress] = useState(0)
   const [stepIndex, setStepIndex] = useState(0)
   const [isVisible, setIsVisible] = useState(true)

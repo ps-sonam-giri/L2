@@ -74,3 +74,28 @@ async def test_verifier_flags_unselected_country_in_executive_brief():
     result = await verifier_node(state)
     assert result["verifier_passed"] is True
 
+
+@pytest.mark.asyncio
+async def test_verifier_flags_factual_grounding_discrepancy_under_budget():
+    """
+    Verifier must reject a message that claims tuition of $15,000 when observed tuition is $10,000,
+    even though $15,000 is under the student's $30,000 budget!
+    """
+    state: AgentState = {
+        "user_query": "Find universities in Germany",
+        "student_profile": {"total_budget_usd": 30000, "cgpa": 8.5},
+        "recommended_universities": [
+            {"name": "Technical University of Munich", "avg_tuition_usd_per_year": 10000, "min_cgpa": 7.5}
+        ],
+        "message": "We recommend Technical University of Munich which costs $15,000 per year. [Source](https://tum.de)",
+        "observations": [
+            {"tool": "search_universities", "observation": [{"name": "Technical University of Munich", "url": "https://tum.de"}]}
+        ],
+        "agents_executed": [],
+    }
+
+    result = await verifier_node(state)
+    assert result["verifier_passed"] is False
+    assert "Factual Grounding Violation" in result["verifier_critique"]
+
+

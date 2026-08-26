@@ -22,6 +22,52 @@ from app.schemas.agent import AgentLogResponse, AgentRunRequest, AgentRunRespons
 router = APIRouter(prefix="/agents", tags=["AI Agents"])
 
 
+async def _get_active_student_profile(
+    user_id: uuid.UUID,
+    requested_type: str | None,
+    db: AsyncSession,
+) -> tuple[StudentProfile | None, str]:
+    """
+    Fetch the student's active profile.
+    If requested_type is specified and populated, use it.
+    Otherwise, automatically detect which profile type (postgraduate or undergraduate) has filled data.
+    """
+    if requested_type and requested_type in ["undergraduate", "postgraduate"]:
+        res = await db.execute(
+            select(StudentProfile).where(
+                StudentProfile.user_id == user_id,
+                StudentProfile.profile_type == requested_type,
+            )
+        )
+        p = res.scalar_one_or_none()
+        if p and (p.cgpa or p.class_12_percentage or p.course_interest or p.total_budget_usd or p.degree):
+            return p, requested_type
+
+    # Fallback auto-detection across all profiles for this user
+    all_res = await db.execute(
+        select(StudentProfile)
+        .where(StudentProfile.user_id == user_id)
+        .order_by(StudentProfile.updated_at.desc())
+    )
+    profiles = all_res.scalars().all()
+
+    for p in profiles:
+        if p.profile_type == "postgraduate" and (p.cgpa or p.degree or p.course_interest or p.total_budget_usd):
+            return p, "postgraduate"
+        if p.profile_type == "undergraduate" and (p.class_12_percentage or p.sat_score or p.course_interest or p.total_budget_usd):
+            return p, "undergraduate"
+
+    # Default to requested or undergraduate
+    target = requested_type or "undergraduate"
+    target_res = await db.execute(
+        select(StudentProfile).where(
+            StudentProfile.user_id == user_id,
+            StudentProfile.profile_type == target,
+        )
+    )
+    return target_res.scalar_one_or_none(), target
+
+
 @router.post("/run", response_model=AgentRunResponse)
 async def run_agents(
     payload: AgentRunRequest,
@@ -30,14 +76,7 @@ async def run_agents(
 ):
     from agents.orchestrator import run_orchestrator
 
-    target_profile_type = payload.profile_type or "undergraduate"
-    result = await db.execute(
-        select(StudentProfile).where(
-            StudentProfile.user_id == current_user.id,
-            StudentProfile.profile_type == target_profile_type,
-        )
-    )
-    profile = result.scalar_one_or_none()
+    profile, target_profile_type = await _get_active_student_profile(current_user.id, payload.profile_type, db)
 
     session_id = payload.session_id or f"session_{uuid.uuid4().hex[:12]}"
     start_time = time.time()
@@ -85,14 +124,7 @@ async def chat(
 ):
     from agents.orchestrator import run_orchestrator
 
-    target_profile_type = payload.profile_type or "undergraduate"
-    profile_result = await db.execute(
-        select(StudentProfile).where(
-            StudentProfile.user_id == current_user.id,
-            StudentProfile.profile_type == target_profile_type,
-        )
-    )
-    profile = profile_result.scalar_one_or_none()
+    profile, target_profile_type = await _get_active_student_profile(current_user.id, payload.profile_type, db)
 
     # Get or create session
     session_id = payload.session_id or f"chat_{uuid.uuid4().hex[:12]}"

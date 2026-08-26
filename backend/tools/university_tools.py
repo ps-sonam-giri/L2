@@ -37,9 +37,23 @@ def extract_tuition_from_text(text: str) -> Optional[float]:
 
 
 def extract_min_cgpa_from_text(text: str) -> Optional[float]:
-    """Extract minimum required CGPA from source text if present."""
+    """Extract minimum required CGPA from source text with scale detection (4.0 vs 10.0 scale)."""
     if not text:
         return None
+
+    # Check for explicit scale like "3.5/4.0" or "3.5 out of 4"
+    scale_match = re.search(r'([\d]+\.?[\d]*)\s*(?:\/|out of)\s*(4\.0|4|10\.0|10)', text, re.IGNORECASE)
+    if scale_match:
+        try:
+            score = float(scale_match.group(1))
+            scale = float(scale_match.group(2))
+            if scale == 4.0 or scale == 4:
+                return round(min(10.0, (score / 4.0) * 10.0), 2)
+            elif scale == 10.0 or scale == 10:
+                return round(min(10.0, score), 2)
+        except ValueError:
+            pass
+
     patterns = [
         r'(?:minimum|min|req|required)?\s*cgpa[^\d]*?([\d]+\.?[\d]*)',
         r'gpa[^\d]*?([\d]+\.?[\d]*)',
@@ -54,6 +68,55 @@ def extract_min_cgpa_from_text(text: str) -> Optional[float]:
             except ValueError:
                 pass
     return None
+
+
+def compute_university_eligibility(
+    user_max_tuition: Optional[float],
+    user_min_cgpa: Optional[float],
+    est_tuition: Optional[float],
+    est_min_cgpa: Optional[float],
+) -> Dict[str, Any]:
+    """
+    Computes strict 3-state eligibility: 'eligible', 'ineligible', or 'unknown'.
+    Missing requirements are NEVER treated as eligible.
+    """
+    missing_requirements = []
+    if user_max_tuition is not None and est_tuition is None:
+        missing_requirements.append("avg_tuition_usd_per_year")
+    if user_min_cgpa is not None and est_min_cgpa is None:
+        missing_requirements.append("min_cgpa")
+
+    # If user specified budget/CGPA constraints but facts are missing, status is 'unknown'
+    if missing_requirements:
+        return {
+            "eligibility_status": "unknown",
+            "eligible": False,  # Strict: missing facts are NOT eligible
+            "missing_requirements": missing_requirements,
+            "reason": f"Insufficient source data to verify: {', '.join(missing_requirements)}",
+        }
+
+    is_budget_ok = True if user_max_tuition is None else (est_tuition <= user_max_tuition)
+    is_cgpa_ok = True if user_min_cgpa is None else (user_min_cgpa >= est_min_cgpa)
+
+    if is_budget_ok and is_cgpa_ok:
+        return {
+            "eligibility_status": "eligible",
+            "eligible": True,
+            "missing_requirements": [],
+            "reason": "All specified tuition and CGPA constraints sourced and satisfied.",
+        }
+    else:
+        reasons = []
+        if not is_budget_ok:
+            reasons.append(f"Tuition (${est_tuition:,.0f}/yr) exceeds budget (${user_max_tuition:,.0f}/yr)")
+        if not is_cgpa_ok:
+            reasons.append(f"Required CGPA ({est_min_cgpa}) exceeds student CGPA ({user_min_cgpa})")
+        return {
+            "eligibility_status": "ineligible",
+            "eligible": False,
+            "missing_requirements": [],
+            "reason": "; ".join(reasons),
+        }
 
 
 async def _search_local_db_universities(
@@ -86,15 +149,22 @@ async def _search_local_db_universities(
             results = []
             for u in unis:
                 c_name = u.country.name if u.country else (country or "International")
-                is_budget_ok = (max_tuition_usd is None or u.avg_tuition_usd_per_year is None or u.avg_tuition_usd_per_year <= max_tuition_usd)
-                is_cgpa_ok = (min_cgpa is None or u.min_cgpa is None or min_cgpa >= u.min_cgpa)
+                elig = compute_university_eligibility(
+                    user_max_tuition=max_tuition_usd,
+                    user_min_cgpa=min_cgpa,
+                    est_tuition=u.avg_tuition_usd_per_year,
+                    est_min_cgpa=u.min_cgpa,
+                )
 
                 results.append({
                     "name": u.name,
                     "country": c_name,
                     "min_cgpa": u.min_cgpa,
                     "avg_tuition_usd_per_year": u.avg_tuition_usd_per_year,
-                    "eligible": is_budget_ok and is_cgpa_ok,
+                    "eligibility_status": elig["eligibility_status"],
+                    "eligible": elig["eligible"],
+                    "missing_requirements": elig["missing_requirements"],
+                    "eligibility_reason": elig["reason"],
                     "content_snippet": f"QS World Rank: #{u.qs_world_rank or 'N/A'}. City: {u.location_city or ''}. Overview: {u.overview or u.name}",
                     "url": u.website or f"https://www.google.com/search?q={u.name.replace(' ', '+')}",
                     "source": "EduPilot Verified Database",
@@ -136,18 +206,23 @@ async def search_universities_tool(
             est_tuition = extract_tuition_from_text(full_text)
             est_min_cgpa = extract_min_cgpa_from_text(full_text)
 
-            # Deterministic filtering based on extracted facts vs user criteria
-            is_budget_ok = True if (max_tuition_usd is None or est_tuition is None) else (est_tuition <= max_tuition_usd)
-            is_cgpa_ok = True if (min_cgpa is None or est_min_cgpa is None) else (min_cgpa >= est_min_cgpa)
-
-            is_eligible = is_budget_ok and is_cgpa_ok
+            # Strict 3-state eligibility computation
+            elig = compute_university_eligibility(
+                user_max_tuition=max_tuition_usd,
+                user_min_cgpa=min_cgpa,
+                est_tuition=est_tuition,
+                est_min_cgpa=est_min_cgpa,
+            )
 
             results.append({
                 "name": title,
                 "country": country or "International",
                 "min_cgpa": est_min_cgpa,
                 "avg_tuition_usd_per_year": est_tuition,
-                "eligible": is_eligible,
+                "eligibility_status": elig["eligibility_status"],
+                "eligible": elig["eligible"],
+                "missing_requirements": elig["missing_requirements"],
+                "eligibility_reason": elig["reason"],
                 "content_snippet": snippet[:300],
                 "url": r.get("url"),
                 "source": "Tavily Live Web Engine",

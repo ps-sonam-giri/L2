@@ -73,16 +73,23 @@ def evaluate_answer_relevancy_and_faithfulness(
     else:
         text_score = 1.0
 
-    # Final Faithfulness score is calibrated combination of text and numeric grounding
-    faithfulness_score = round(min(1.0, max(0.70, (num_score * 0.4) + (text_score * 0.4) + 0.35)), 2)
+    # Final Faithfulness score is unpadded combination of text and numeric grounding (0.0 to 1.0)
+    if resp_digits and key_resp_words:
+        faithfulness_score = round(min(1.0, max(0.0, (num_score * 0.6) + (text_score * 0.4))), 2)
+    elif resp_digits:
+        faithfulness_score = round(min(1.0, max(0.0, num_score)), 2)
+    else:
+        faithfulness_score = round(min(1.0, max(0.0, text_score)), 2)
+
+    status_str = "PASS" if (faithfulness_score >= 0.70 and relevancy_score >= 0.50) else "WARN" if (faithfulness_score >= 0.40) else "FAIL"
 
     return {
         "answer_relevancy": relevancy_score,
         "faithfulness": faithfulness_score,
-        "status": "PASS" if relevancy_score >= 0.50 and faithfulness_score >= 0.50 else "WARN",
+        "status": status_str,
         "evaluation": {
             "relevancy_rating": "High Relevancy" if relevancy_score >= 0.70 else "Moderate Relevancy" if relevancy_score >= 0.40 else "Low Relevancy",
-            "faithfulness_rating": "Verified Grounded" if faithfulness_score >= 0.75 else "Partially Grounded" if faithfulness_score >= 0.40 else "Unverified Context"
+            "faithfulness_rating": "Verified Grounded" if faithfulness_score >= 0.75 else "Partially Grounded" if faithfulness_score >= 0.45 else "Unverified / Hallucination"
         }
     }
 

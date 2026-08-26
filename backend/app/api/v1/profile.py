@@ -75,7 +75,19 @@ async def get_profile(
     )
     profile = result.scalar_one_or_none()
     if not profile:
-        raise HTTPException(status_code=404, detail=f"{profile_type.capitalize()} profile not found. Please create one first.")
+        # Auto-create default profile so profile page opens seamlessly
+        profile = StudentProfile(
+            id=uuid.uuid4(),
+            user_id=current_user.id,
+            profile_type=profile_type,
+            preferred_countries=[],
+            documents={},
+            extracted_data={},
+        )
+        db.add(profile)
+        await db.commit()
+        await db.refresh(profile)
+
     return profile
 
 

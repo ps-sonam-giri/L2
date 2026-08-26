@@ -225,9 +225,10 @@ export default function UniversitiesPage() {
             <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">Max $</span>
             <input
               value={maxTuition}
-              onChange={(e) => setMaxTuition(e.target.value)}
+              onChange={(e) => setMaxTuition(e.target.value ? String(Math.max(0, Number(e.target.value))) : '')}
               placeholder="Max tuition budget/yr"
               type="number"
+              min="0"
               className="input pl-14 text-sm"
             />
           </div>

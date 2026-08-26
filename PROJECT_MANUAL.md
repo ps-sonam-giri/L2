@@ -1,281 +1,374 @@
-# EduPilot AI – Complete & Exhaustive Project Manual
+# EduPilot AI – Complete & Exhaustive System Architecture & Project Manual
 
-> **System Blueprint & Technical Reference Guide**  
-> Covers system architecture, file structure, configuration, line-by-line backend workflows, multi-agent state graph orchestration, MCP protocol servers, database models, document verification engine, and frontend components.
+> **Official Technical Reference Guide & System Blueprint**  
+> Covers System Architecture, Graph Orchestration, 3-State Eligibility Engine, RAG & Reflection Verifier, Standalone Dual-Profile Engine, Model Context Protocol (MCP) Servers, REST APIs, Database Schema, Document Verification Pipeline, and Operational Procedures.
 
 ---
 
 ## 📋 Table of Contents
 
-1. [Executive Summary & Architecture](#1-executive-summary--architecture)
-2. [Root Workspace Files](#2-root-workspace-files)
-3. [Backend Core System Architecture](#3-backend-core-system-architecture)
-4. [ReAct Multi-Tool Agent Orchestrator & Reflection Verifier](#4-react-multi-tool-agent-orchestrator--reflection-verifier)
-5. [Document Processing & Verification Engine](#5-document-processing--verification-engine)
-6. [Model Context Protocol (MCP) Servers](#6-model-context-protocol-mcp-servers)
-7. [Database Schema & Models](#7-database-schema--models)
-8. [REST API Endpoints & Routes](#8-rest-api-endpoints--routes)
-9. [Frontend Application Architecture](#9-frontend-application-architecture)
-10. [Operations, Quick Start & Troubleshooting](#10-operations-quick-start--troubleshooting)
+1. [System Architecture & Executive Overview](#1-system-architecture--executive-overview)
+2. [Root Directory & System Script Catalog](#2-root-directory--system-script-catalog)
+3. [Backend Multi-Agent & RAG Core](#3-backend-multi-agent--rag-core)
+4. [LangGraph 0.2 ReAct Orchestrator & Reflection Verifier](#4-langgraph-02-react-orchestrator--reflection-verifier)
+5. [3-State Eligibility Engine & Scale-Aware Fact Extraction](#5-3-state-eligibility-engine--scale-aware-fact-extraction)
+6. [Human-In-The-Loop (HITL) Agent Permission Gate](#6-human-in-the-loop-hitl-agent-permission-gate)
+7. [Model Context Protocol (MCP) Server Architecture](#7-model-context-protocol-mcp-server-architecture)
+8. [Document Auto-Verification Engine](#8-document-auto-verification-engine)
+9. [Database Schema & SQLAlchemy ORM Models](#9-database-schema--sqlalchemy-orm-models)
+10. [REST API Endpoint Directory](#10-rest-api-endpoint-directory)
+11. [Frontend Application Architecture & Page Matrix](#11-frontend-application-architecture--page-matrix)
+12. [Testing, Verification & Operational Quickstart](#12-testing-verification--operational-quickstart)
 
 ---
 
-## 1. Executive Summary & Architecture
+## 1. System Architecture & Executive Overview
 
-**EduPilot AI** is a multi-agent AI platform built to assist students throughout their international education journey. Unlike static portals, it combines:
-- **LangGraph 0.2** stateful multi-agent graph execution
-- **FastAPI** asynchronous backend framework
-- **PostgreSQL** relational database with 99+ pre-seeded top universities across 26 countries
-- **Custom MCP (Model Context Protocol) Servers** for email dispatch and core domain tools
-- **PyPDF / OCR Document Verification Engine** for auto-parsing Marksheets, IELTS scorecards, CVs, and SOPs
-- **React 18 + TypeScript + Vite + Tailwind CSS** interactive dashboard
-
-### High-Level System Flow
+**EduPilot AI** is an enterprise-grade multi-agent study-abroad copilot platform. Designed for both high-school graduates (Undergraduate) and university graduates (Postgraduate), it combines dynamic web research, deterministic constraint verification, database matching, financial breakdown calculations, document verification, and executive PDF report generation into a seamless single-page dashboard.
 
 ```
-                      ┌────────────────────────────────────────────────┐
-                      │    React 18 SPA (TypeScript + Tailwind CSS)    │
-                      │               http://localhost:3000            │
-                      └───────────────────────┬────────────────────────┘
-                                              │ REST API / HTTP
-                                              ▼
-                      ┌────────────────────────────────────────────────┐
-                      │          FastAPI Async Backend (Python)        │
-                      │               http://localhost:8000            │
-                      └───────────────┬────────────────┬───────────────┘
-                                      │                │
-             ┌────────────────────────┘                └────────────────────────┐
-             ▼                                                                  ▼
-┌───────────────────────────┐                                      ┌───────────────────────────┐
-│   LangGraph Multi-Agent   │                                      │    MCP Servers & Tools    │
-│       Orchestrator        │                                      │ ├── Gmail MCP (Port 8001) │
-│  ├── ReAct Decision Node  │                                      │ └── Core Tools (Port 8003)│
-│  ├── Tool Execution Node  │                                      └─────────────┬─────────────┘
-│  └── Verifier Audit Node  │                                                    │
-└────────────┬──────────────┘                                                    │
-             │                                                                   ▼
-             ▼                                                     ┌───────────────────────────┐
-┌───────────────────────────┐                                      │    PostgreSQL Database    │
-│  LLM Engine (Gemini /     │                                      │   Profiles, Universities, │
-│      Ollama Qwen2.5)      │                                      │    Scholarships, Reports  │
-└───────────────────────────┘                                      └───────────────────────────┘
+                                  ┌─────────────────────────────────────────────────────────┐
+                                  │      React 18 SPA (Vite + TypeScript + Tailwind CSS)     │
+                                  │                http://localhost:3000                    │
+                                  └────────────────────────────┬────────────────────────────┘
+                                                               │ REST APIs (HTTP / JSON)
+                                                               ▼
+                                  ┌─────────────────────────────────────────────────────────┐
+                                  │            FastAPI Async Backend (Python 3.12)          │
+                                  │                http://localhost:8000                    │
+                                  └───────────────┬────────────────────────┬────────────────┘
+                                                  │                        │
+                    ┌─────────────────────────────┘                        └─────────────────────────────┐
+                    ▼                                                                                    ▼
+┌───────────────────────────────────────┐                                            ┌───────────────────────────────────────┐
+│     LangGraph Multi-Agent Engine      │                                            │      Model Context Protocol (MCP)     │
+│  ├── agent_decide_node (Perception)   │                                            │  ├── Gmail MCP Server (Port 8001)     │
+│  ├── tool_execute_node (Execution)    │                                            │  └── Core Tools MCP Server (Port 8003)│
+│  └── verifier_node (Reflection Audit) │                                            └───────────────────┬───────────────────┘
+└───────────────────┬───────────────────┘                                                                │
+                    │                                                                                    ▼
+                    ▼                                                                ┌───────────────────────────────────────┐
+┌───────────────────────────────────────┐                                            │          PostgreSQL Database          │
+│   Gemini 3.5 Flash Lite LLM Engine    │                                            │    Profiles, Universities, Grants,    │
+└───────────────────────────────────────┘                                            │        Chat Sessions & Reports        │
+                                                                                     └───────────────────────────────────────┘
 ```
+
+### Key Architectural Pillars
+- **Dual Standalone Profile Engine**: Completely isolates **Undergraduate (Class 12th)** and **Postgraduate (Master's & PhD)** profiles in PostgreSQL (`student_profiles` unique constraint on `(user_id, profile_type)`). Switching profiles via top-level tabs preserves saved data without cross-profile contamination or data loss.
+- **3-State Deterministic Eligibility Engine**: Evaluates university and scholarship criteria as `"eligible"`, `"ineligible"`, or `"unknown"`. Missing requirements (`None`) are **never** treated as passing `True`; they return `"unknown"` with explicit `missing_requirements` arrays.
+- **Scale-Aware Fact Extraction**: CGPA/GPA parsing auto-detects 4.0 vs 10.0 grading scales (e.g. `3.5/4.0` is converted to `8.75/10.0` for normalized comparison against student records).
+- **Human-In-The-Loop (HITL) Permission Boundary**: Side-effect MCP tools (`send_email`, `send_report`) require an explicit approval token (`approval_granted: True` or `user_confirmed: True`) before execution.
+- **Unpadded Faithfulness Evaluator**: RAG evaluation score ranges from `0.0` to `1.0` without artificial floors, properly categorizing answers into `PASS` (`>=0.70`), `WARN` (`0.40 - 0.69`), and `FAIL` (`<0.40`).
 
 ---
 
-## 2. Root Workspace Files
+## 2. Root Directory & System Script Catalog
 
-### 📄 `start.ps1`
-- **Location**: `start.ps1`
-- **Purpose**: PowerShell startup orchestrator script that launches the entire stack (FastAPI, Gmail MCP Server, Core Tools MCP Server, React Frontend) without Docker.
-- **Detailed Line-by-Line Breakdown**:
-  - `Line 4`: `$env:PATH += ";C:\Program Files\nodejs;C:\Program Files\PostgreSQL\18\bin"` — Appends Node.js and PostgreSQL binaries to PATH.
-  - `Lines 6-8`: Sets `$ROOT`, `$BACKEND`, and `$FRONTEND` absolute directory paths.
-  - `Lines 18-19`: Spawns a background PowerShell process for FastAPI backend (`uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload`).
-  - `Lines 25-26`: Spawns a background PowerShell process for Gmail MCP Server (`python -m mcp_servers.gmail_mcp_server` on port 8001).
-  - `Lines 32-33`: Spawns Core Tools MCP Server (`python -m mcp_servers.core_tools_mcp_server` on port 8003).
-  - `Lines 39-40`: Spawns React Frontend via Vite (`npm run dev` on port 3000).
-  - `Lines 55-56`: Sleeps 5 seconds and automatically opens `http://localhost:3000` in the system default web browser.
-
-### 📄 `patch_seed.py`
-- **Location**: `patch_seed.py`
-- **Purpose**: Patch script that extracts extended global university entries from `temp_seed.py` and injects them into `seed_universities.py`.
-- **Detailed Line-by-Line Breakdown**:
-  - `Lines 4-8`: Reads file lines from `seed_universities.py` and `temp_seed.py`.
-  - `Line 11`: Slices `temp_lines[163:300]` containing missing global university tuple definitions.
-  - `Lines 14-18`: Finds index of `GLOBAL_UNIVERSITIES = [` insertion point.
-  - `Lines 25`: Merges slices into `new_seed_lines`.
-  - `Lines 28-55`: Replaces `all_groups` definition array to include `(GLOBAL_UNIVERSITIES, None)`.
-  - `Lines 57-58`: Writes updated content back to `seed_universities.py`.
-
-### 📄 `seed_universities.py`
-- **Location**: `seed_universities.py`
-- **Purpose**: PostgreSQL seeder script populating 99 top universities across 26 countries.
-- **Detailed Line-by-Line Breakdown**:
-  - `Lines 4-7`: Connects to local PostgreSQL database (`edupilot_db`) using `psycopg2`.
-  - `Lines 11-40`: Defines `new_countries` tuples with cost of living, average IELTS, tuition, post-study work years, pros/cons, and top fields.
-  - `Lines 45-55`: Defines university tuple lists (`UNIVERSITIES`, `UK_UNIVERSITIES`, `CANADA_UNIVERSITIES`, `AUS_UNIVERSITIES`, `GER_UNIVERSITIES`, `OTHER_UNIVERSITIES`, `GLOBAL_UNIVERSITIES`).
-  - Iterates over each university, calculates target GRE/IELTS/GPA requirements, and executes `INSERT INTO universities (...) ON CONFLICT DO NOTHING`.
-
-### 📄 `vercel.json`
-- **Location**: `vercel.json`
-- **Purpose**: Single-page application (SPA) rewrite rules for Vercel edge deployment routing all incoming paths to `/index.html`.
+| File Name | Location | Primary Purpose | Key Logic & Implementation Details |
+| :--- | :--- | :--- | :--- |
+| **`start.ps1`** | `./start.ps1` | Environment orchestrator & launcher script | Configures binary environment paths (`Node.js`, `PostgreSQL`), starts FastAPI on port 8000, Gmail MCP on port 8001, Core Tools MCP on port 8003, Vite React dev server on port 3000, and auto-launches default browser to `http://localhost:3000`. |
+| **`seed_universities.py`** | `./seed_universities.py` | Database populator | Populates 99+ top UGC/QS-ranked universities across 26 countries with QS ranks, tuition, living costs, minimum CGPA, IELTS, and GRE benchmarks. |
+| **`seed_29k_universities_bulk.py`** | `./seed_29k_universities_bulk.py` | Bulk dataset loader | Asynchronously inserts extended datasets into PostgreSQL using batch transactions and SQLAlchemy `AsyncSession`. |
+| **`patch_seed.py`** | `./patch_seed.py` | Data merger utility | Parses extended university tuples and safely injects global entries into `seed_universities.py` without syntax disruption. |
+| **`vercel.json`** | `./vercel.json` | Deployment routing | Configures single-page app SPA rewrites for edge server deployment. |
 
 ---
 
 ## 3. Backend Core System Architecture
 
 ### 📄 `backend/app/main.py`
-- **Purpose**: Entry point for the FastAPI application.
-- **Key Mechanics**:
-  - Initializes `FastAPI(title="EduPilot AI API", version="1.0.0")`.
-  - Configures `CORSMiddleware` allowing `http://localhost:3000`, `http://127.0.0.1:3000`, and production domains.
-  - Registers API v1 routes via `app.include_router(api_router, prefix="/api/v1")`.
-  - Exposes health check endpoint `GET /` and `GET /health`.
+Entry point for the FastAPI web framework:
+- Configures middleware: `CORSMiddleware` (allowing `http://localhost:3000`, `http://127.0.0.1:3000`).
+- Registers API routers under `/api/v1` prefix (`profile`, `universities`, `scholarships`, `agents`, `reports`).
+- Exposes root system health check `/health` returning status and timestamp.
 
 ### 📄 `backend/app/config.py`
-- **Purpose**: Environment configuration managed by Pydantic `BaseSettings`.
-- **Key Parameters**:
-  - `DATABASE_URL`: PostgreSQL connection URI (`postgresql://edupilot:edupilot_pass@localhost:5432/edupilot_db`).
-  - `GEMINI_API_KEY` / `OPENAI_API_KEY` / `TAVILY_API_KEY`: External AI service keys.
-  - `DEFAULT_LLM_PROVIDER`: Switcher between `"gemini"`, `"qwen"`, and `"openai"`.
-  - `GMAIL_SMTP_USER` & `GMAIL_SMTP_PASS`: Credentials for Gmail MCP server email delivery.
+Pydantic `BaseSettings` manager reading environment variables:
+- `DATABASE_URL`: `postgresql+asyncpg://edupilot:edupilot_pass@localhost:5432/edupilot_db`
+- `GEMINI_API_KEY`: API key for Google Gemini 3.5 Flash Lite LLM integration.
+- `TAVILY_API_KEY`: Search key for live web search and authoritative fact verification.
+- `GMAIL_SMTP_USER` & `GMAIL_SMTP_PASS`: SMTP credentials for email delivery via Gmail MCP Server.
 
 ### 📄 `backend/app/database.py`
-- **Purpose**: SQLAlchemy connection setup.
-- **Key Mechanics**:
-  - Creates SQLAlchemy engine with connection pooling.
-  - Instantiates `SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)`.
-  - Provides `get_db()` dependency generator for route handlers.
+Async SQLAlchemy database engine setup:
+- Engine: `create_async_engine(settings.DATABASE_URL, echo=False, pool_pre_ping=True)`
+- Session Maker: `AsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)`
+- Dependency: `get_db()` async generator providing transaction sessions to FastAPI endpoints.
 
 ---
 
-## 4. ReAct Multi-Tool Agent Orchestrator & Reflection Verifier
+## 4. LangGraph 0.2 ReAct Orchestrator & Reflection Verifier
 
-The intelligence engine uses **LangGraph 0.2** state graph execution in `backend/agents/orchestrator.py`.
+The multi-agent graph architecture is defined in [`backend/agents/orchestrator.py`](file:///c:/Users/SonamGiri/Desktop/Temp/EduNavigtor%20ai/backend/agents/orchestrator.py) and [`backend/agents/verifier.py`](file:///c:/Users/SonamGiri/Desktop/Temp/EduNavigtor%20ai/backend/agents/verifier.py).
 
 ```
-                    ┌────────────────────────┐
-                    │ START (Student Profile)│
-                    └───────────┬────────────┘
-                                │
-                                ▼
-                    ┌────────────────────────┐
-                    │  agent_decide_node     │ ◄──────────────────┐
-                    │ (ReAct Perception)    │                    │
-                    └───────────┬────────────┘                    │
-                                │                                 │
-                      ┌─────────┴─────────┐                       │
-                      ▼                   ▼                       │
-            ┌──────────────────┐  ┌──────────────────┐           │
-            │tool_execute_node │  │  verifier_node   │           │
-            │ (MCP Dispatch)   │  │(Constraint Audit)│           │
-            └─────────┬────────┘  └────────┬─────────┘           │
-                      │                    │                     │
-                      └───────────┬────────┘                     │
-                                  │                              │
-                        ┌─────────┴─────────┐                    │
-                        │                   │                    │
-                        ▼                   ▼                    │
-                  [Passed Audit]     [Critique / Retry] ─────────┘
-                        │
-                        ▼
-            ┌────────────────────────┐
-            │   END (Final Report)   │
-            └────────────────────────┘
+                     ┌───────────────────────────────────┐
+                     │     START (Student State Payload) │
+                     └─────────────────┬─────────────────┘
+                                       │
+                                       ▼
+                     ┌───────────────────────────────────┐
+                     │         agent_decide_node         │ ◄─────────────────────────┐
+                     │    (LLM Action & Thought)         │                           │
+                     └─────────────────┬─────────────────┘                           │
+                                       │                                             │
+                      ┌────────────────┴────────────────┐                            │
+                      │                                 │                            │
+                      ▼                                 ▼                            │
+         [Action: Tool Call]                     [Action: Finish]                    │
+                      │                                 │                            │
+                      ▼                                 ▼                            │
+         ┌─────────────────────────┐       ┌─────────────────────────┐               │
+         │    tool_execute_node    │       │      verifier_node      │               │
+         │ ├── HITL Permission Gate│       │ ├── CGPA & Budget Audit │               │
+         │ └── MCP/Local Dispatch  │       │ ├── Observation Matcher │               │
+         └────────────┬────────────┘       │ └── RAG Faithfulness    │               │
+                      │                    └────────────┬────────────┘               │
+                      │                                 │                            │
+                      └────────────────────────┐        ├────────────────────────────┘
+                                               │        │ (Verifier Critique Feedback Loop)
+                                               ▼        ▼
+                                          [Passed / Max Turns]
+                                               │
+                                               ▼
+                                   ┌─────────────────────────┐
+                                   │           END           │
+                                   └─────────────────────────┘
 ```
 
-### Core Node Detailed Breakdown:
+### Node Mechanics Breakdown
 
-1. **`agent_decide_node` (`backend/agents/orchestrator.py`)**
-   - Retrieves grounded student RAG context (CGPA, backlogs, budget, test scores, target degree) and active MCP tool schemas.
-   - Evaluates accumulated observations and verifier critiques to emit a structured tool call or final answer.
+#### 1. `agent_decide_node`
+- Inspects active student profile (`undergraduate` vs `postgraduate`) and runs `retrieve_student_rag_context()`.
+- Renders prompt containing RAG student context, execution tool schemas, previous observations, and verifier critique feedback.
+- Parses LLM output using `ReActDecisionModel` (Pydantic). If parsing fails or an invalid tool is selected, fails closed to prevent illegal execution.
 
-2. **`tool_execute_node` (`backend/agents/orchestrator.py`)**
-   - Dispatches selected tool executions (`search_universities`, `search_scholarships`, `calculate_financial_breakdown`, `extract_transcript_data`, `tavily_search`) over formal MCP JSON-RPC 2.0 or local direct handlers.
+#### 2. `tool_execute_node`
+- Intercepts selected tool call (`search_universities`, `search_scholarships`, `calculate_financial_breakdown`, `send_email`, `send_report`).
+- Checks **Human-In-The-Loop (HITL) Agent Permission Gate**: If tool is in `SIDE_EFFECT_TOOLS` (`send_email`, `send_report`) and `approval_granted != True`, execution is blocked and returns `requires_approval=True`.
+- Dispatches tool execution to local database handlers or remote Model Context Protocol (MCP) tool servers over JSON-RPC 2.0.
 
-3. **`verifier_node` (`backend/agents/verifier.py`)**
-   - Reflection audit engine checking CGPA requirements, budget compliance, web claim citations, and factual grounding against raw observations.
-   - Generates RAG answer relevancy and faithfulness grounding evaluation metrics.
+#### 3. `verifier_node`
+- Audits final answer against raw tool observations and profile constraints.
+- **CGPA Verification**: Ensures recommended universities do not exceed student's CGPA.
+- **Budget Compliance**: Ensures tuition fees do not exceed student's annual budget.
+- **Factual Grounding Check**: Scans candidate response text for dollar amount claims. If response claims tuition (e.g. `$15,000`) that contradicts tool observations (e.g. `$10,000`), flags `Factual Grounding Violation` and forces graph retry loop.
+- **Unpadded RAG Faithfulness Score**: Calculates text and numeric claim grounding (`0.0` to `1.0`) without score padding or floors.
 
 ---
 
-## 5. Document Processing & Verification Engine
+## 5. 3-State Eligibility Engine & Scale-Aware Fact Extraction
 
-Located in `backend/tools/document_tools.py`:
+Implemented in [`backend/tools/university_tools.py`](file:///c:/Users/SonamGiri/Desktop/Temp/EduNavigtor%20ai/backend/tools/university_tools.py) and [`backend/tools/scholarship_tools.py`](file:///c:/Users/SonamGiri/Desktop/Temp/EduNavigtor%20ai/backend/tools/scholarship_tools.py).
 
+### 3-State Logic Matrix
+
+```python
+def compute_university_eligibility(user_max_tuition, user_min_cgpa, est_tuition, est_min_cgpa):
+    missing_requirements = []
+    if user_max_tuition is not None and est_tuition is None:
+        missing_requirements.append("avg_tuition_usd_per_year")
+    if user_min_cgpa is not None and est_min_cgpa is None:
+        missing_requirements.append("min_cgpa")
+
+    # Strict: Missing facts return 'unknown' and eligible=False
+    if missing_requirements:
+        return {
+            "eligibility_status": "unknown",
+            "eligible": False,
+            "missing_requirements": missing_requirements,
+            "reason": f"Insufficient source data to verify: {', '.join(missing_requirements)}"
+        }
+
+    is_budget_ok = (user_max_tuition is None) or (est_tuition <= user_max_tuition)
+    is_cgpa_ok = (user_min_cgpa is None) or (user_min_cgpa >= est_min_cgpa)
+
+    if is_budget_ok and is_cgpa_ok:
+        return {"eligibility_status": "eligible", "eligible": True, "missing_requirements": [], "reason": "All constraints satisfied."}
+    else:
+        return {"eligibility_status": "ineligible", "eligible": False, "missing_requirements": [], "reason": "Constraints violated."}
 ```
-Uploaded Document ──► Text Extraction (PyPDF / OCR) ──► Structural Rule Matcher ──► Profile Auto-Update
-```
 
-| Document Type | Extracted Markers | Auto-Populated Profile Fields |
-| :--- | :--- | :--- |
-| **Marksheet / Transcript** | Semester, Subject, Credits, Grade, University Name, Cumulative Mark | **CGPA / GPA** score |
-| **IELTS Scorecard** | Listening, Reading, Writing, Speaking scores, TRF Number | **Overall IELTS Band** |
-| **Resume / CV** | Education history, work experience duration, key skill tags | **Work Experience (Years)** & **Skill Tags** |
-| **Statement of Purpose (SOP)** | Keyword density, section structure, word count check | **SOP Readiness Score** & Feedback |
+### Scale-Aware CGPA/GPA Extraction
+`extract_min_cgpa_from_text` inspects source text for explicit grading scale markers:
+- Detects patterns like `"3.5/4.0 GPA"` or `"3.5 out of 4"`.
+- Converts 4.0 scale GPAs to 10.0 scale: `normalized_cgpa = (gpa_4_scale / 4.0) * 10.0`.
+- Ensures accurate comparison against student CGPA without scale conflation.
 
 ---
 
-## 6. Model Context Protocol (MCP) Servers
+## 6. Human-In-The-Loop (HITL) Agent Permission Gate
 
-EduPilot AI uses the **Model Context Protocol (MCP)** standard to separate tools into dedicated servers:
+To prevent autonomous AI execution of irreversible real-world actions (e.g. sending emails to university admissions or external contacts), side-effect tools are permission-gated in `tool_execute_node`:
 
-### ✉️ 1. Gmail MCP Server (`backend/mcp_servers/gmail_mcp_server.py`)
+```python
+SIDE_EFFECT_TOOLS = {"send_email", "send_report"}
+
+if tool_name in SIDE_EFFECT_TOOLS:
+    hitl_approved = (
+        state.get("approval_granted") is True
+        or state.get("hitl_approved") is True
+        or tool_args.get("user_confirmed") is True
+    )
+    if not hitl_approved:
+        return {
+            **state,
+            "observations": [{
+                "tool": tool_name,
+                "status": "blocked",
+                "observation": f"Permission Denied: '{tool_name}' requires explicit HITL approval.",
+                "requires_approval": True,
+            }],
+            "requires_approval": True,
+            "approval_action": tool_name,
+        }
+```
+
+---
+
+## 7. Model Context Protocol (MCP) Server Architecture
+
+EduPilot AI incorporates the Model Context Protocol (MCP) standard to separate specialized tools into decoupled services:
+
+### 1. Gmail MCP Server (`backend/mcp_servers/gmail_mcp_server.py`)
 - **Port**: `8001`
-- **Exposed Tools**: `send_email`, `draft_email`, `send_report`.
-- **Delivery Mechanics**:
-  - Attempts live dispatch via SMTP (`smtp.gmail.com:465`) using `GMAIL_SMTP_USER` and `GMAIL_SMTP_PASS`.
-  - **Local Dev Fallback**: If SMTP fails or credentials are missing, email payloads are cleanly rendered to HTML files in `backend/reports/sent_emails/` for inspection without breaking execution.
+- **JSON-RPC Tools**: `send_email`, `draft_email`, `send_report`
+- **Execution Mechanism**: Connects via SSL (`smtp.gmail.com:465`). If credentials are omitted, safely dumps generated HTML emails to `backend/reports/sent_emails/` for inspection without failing.
 
-### 🛠️ 2. Core Tools MCP Server (`backend/mcp_servers/core_tools_mcp_server.py`)
+### 2. Core Tools MCP Server (`backend/mcp_servers/core_tools_mcp_server.py`)
 - **Port**: `8003`
-- **Exposed Tools**: University lookup, scholarship search, finance calculations, and document parsing endpoints exposed over standard JSON-RPC HTTP protocol.
+- **JSON-RPC Tools**: `search_universities`, `search_scholarships`, `calculate_financial_breakdown`, `extract_transcript_data`.
+- **Schema Reconciliation**: Automatically reconciles local input parameters with MCP JSON schemas.
 
 ---
 
-## 7. Database Schema & Models
+## 8. Document Auto-Verification Engine
 
-Defined across `backend/app/models/`:
+Located in [`backend/tools/document_tools.py`](file:///c:/Users/SonamGiri/Desktop/Temp/EduNavigtor%20ai/backend/tools/document_tools.py):
 
-### Models Overview
-- **`User`**: Authentication record (email, hashed password, created_at).
-- **`Profile`**: Student preferences (degree, major, budget, CGPA, IELTS, GRE, target countries).
-- **`University`**: University record (name, country, rank, tuition fee, living cost, min_cgpa, min_ielts, min_gre, acceptance_rate).
-- **`Scholarship`**: Grant criteria (name, amount, deadline, eligible_countries, min_cgpa).
-- **`Report`**: Evaluation report record (user_id, summary_json, pdf_filepath, generated_at).
-
----
-
-## 8. REST API Endpoints & Routes
-
-Registered in `backend/app/api/v1/`:
-
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `POST` | `/api/v1/auth/register` | Register new student account |
-| `POST` | `/api/v1/auth/login` | Authenticate & issue JWT token |
-| `GET` | `/api/v1/profile` | Retrieve student profile |
-| `POST` | `/api/v1/profile` | Create / Update profile data |
-| `POST` | `/api/v1/profile/upload-document` | Upload document for AI auto-extraction |
-| `POST` | `/api/v1/agents/run` | Trigger LangGraph ReAct workflow |
-| `POST` | `/api/v1/agents/chat` | Interactive multi-agent conversational session |
-| `GET` | `/api/v1/universities` | Search and filter university database |
-| `GET` | `/api/v1/reports` | Fetch generated evaluation reports |
-| `GET` | `/api/v1/reports/{id}/download` | Download ReportLab generated PDF report |
-| `POST` | `/api/v1/reports/email/send` | Send PDF report via Gmail MCP server |
+- **Text Extraction**: Uses `PyPDF2` / `pdfplumber` with regular expression structural parsing.
+- **Verification Rule Engine**:
+  - `class_12_marksheet`: Extracts Class 12th percentage and stream, auto-populating student profile.
+  - `sat_scorecard` / `act_scorecard`: Extracts SAT/ACT math & reading scores.
+  - `ielts` / `toefl` / `pte`: Extracts overall band score and individual test components.
+  - `resume`: Extracts total years of professional work experience.
 
 ---
 
-## 9. Frontend Application Architecture
+## 9. Database Schema & SQLAlchemy ORM Models
 
-Built with **React 18 + TypeScript + Vite + Tailwind CSS** under `frontend/src/`:
+### `users` Table
+| Column | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | `PRIMARY KEY` | User unique identifier |
+| `email` | `VARCHAR(255)` | `UNIQUE, NOT NULL` | Login email address |
+| `hashed_password` | `VARCHAR(255)` | `NOT NULL` | Security hash |
+| `full_name` | `VARCHAR(255)` | `NULLABLE` | Student display name |
 
-### Key Pages:
-- 📌 **`ProfilePage.tsx`**: Dynamic multi-step profile builder with drag-and-drop document uploader & auto-fill integration.
-- 📌 **`DashboardPage.tsx`**: Central command center for running AI agents and viewing active metrics.
-- 📌 **`UniversitiesPage.tsx` & `UniversityDetailPage.tsx`**: University search engine with Tier filters (Target/Moderate/Reach).
-- 📌 **`BudgetPage.tsx`**: Financial calculator supporting live USD ($) ↔ INR (₹) toggle.
-- 📌 **`ScholarshipsPage.tsx`**: Match finder with eligibility gap badges.
-- 📌 **`TimelinePage.tsx`**: Application milestone roadmap view.
-- 📌 **`ReportsPage.tsx`**: In-browser PDF previewer and direct email dispatcher.
+### `student_profiles` Table
+| Column | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | `PRIMARY KEY` | Profile record ID |
+| `user_id` | `UUID` | `FOREIGN KEY(users.id)` | Owner user ID |
+| `profile_type` | `VARCHAR(50)` | `NOT NULL` | `"undergraduate"` or `"postgraduate"` |
+| `class_12_percentage` | `FLOAT` | `NULLABLE` | Class 12 Board score (UG mode) |
+| `class_12_stream` | `VARCHAR(100)` | `NULLABLE` | Academic stream (PCM, PCB, Commerce, Arts) |
+| `cgpa` | `FLOAT` | `NULLABLE` | Bachelor CGPA score (PG mode) |
+| `cgpa_scale` | `FLOAT` | `DEFAULT 10.0` | CGPA grading scale (10.0 or 4.0) |
+| `degree` | `VARCHAR(100)` | `NULLABLE` | Current/Completed Bachelor degree name |
+| `ielts_score` | `FLOAT` | `NULLABLE` | Overall IELTS band |
+| `gre_score` | `INTEGER` | `NULLABLE` | Overall GRE score |
+| `preferred_countries` | `JSONB` | `DEFAULT []` | Array of target destination country strings |
+| `total_budget_usd` | `FLOAT` | `NULLABLE` | Maximum annual tuition & living budget |
+| `documents` | `JSONB` | `DEFAULT {}` | Dictionary of uploaded document metadata & paths |
+| **UNIQUE** | `(user_id, profile_type)` | `CONSTRAINT` | Enables dual independent profile storage |
+
+### `universities` Table
+| Column | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | `PRIMARY KEY` | University ID |
+| `name` | `VARCHAR(300)` | `NOT NULL` | Institution name |
+| `country_id` | `UUID` | `FOREIGN KEY` | Country relation |
+| `qs_world_rank` | `INTEGER` | `NULLABLE` | QS World Ranking |
+| `avg_tuition_usd_per_year`| `FLOAT` | `NULLABLE` | Annual tuition fee in USD |
+| `avg_living_cost_usd_per_year`| `FLOAT` | `NULLABLE` | Annual living cost in USD |
+| `min_cgpa` | `FLOAT` | `NULLABLE` | Minimum CGPA benchmark |
 
 ---
 
-## 10. Operations, Quick Start & Troubleshooting
+## 10. REST API Endpoint Directory
 
-### Startup Command
-Run the master PowerShell script:
+### Profile API (`/api/v1/profile`)
+- `GET /api/v1/profile?profile_type=undergraduate`: Fetch active Undergraduate profile (auto-creates default if missing).
+- `GET /api/v1/profile?profile_type=postgraduate`: Fetch active Postgraduate profile (auto-creates default if missing).
+- `POST /api/v1/profile`: Create/Update profile for specified `profile_type`.
+- `POST /api/v1/profile/upload-document`: Upload and auto-verify transcript/IELTS document.
+- `DELETE /api/v1/profile?profile_type=...`: Delete specified profile record.
+
+### AI Agents & Copilot API (`/api/v1/agents`)
+- `POST /api/v1/agents/run`: Trigger full LangGraph agent graph run and auto-generate PDF report.
+- `POST /api/v1/agents/chat`: Conversational agent copilot chat endpoint auto-grounding on student's active profile.
+- `GET /api/v1/agents/sessions`: List user's active chat sessions.
+- `GET /api/v1/agents/sessions/{session_id}`: Retrieve session history.
+
+### Universities & Grants API (`/api/v1/universities`, `/api/v1/scholarships`)
+- `GET /api/v1/universities`: Search and filter universities by country, budget, CGPA, and course.
+- `GET /api/v1/scholarships`: Search eligible scholarships with eligibility gap analysis.
+
+---
+
+## 11. Frontend Application Architecture & Page Matrix
+
+Built with **React 18 + TypeScript + Vite + Tailwind CSS**:
+
+### Key Application Pages (`frontend/src/pages/`)
+1. **`ProfilePage.tsx`**:
+   - Features top profile switcher tabs (**🎓 Graduation Profile** vs **🔬 Postgraduate Profile**).
+   - Renders 6-Pillar AI Candidate Evaluation Matrix.
+   - Drag-and-drop document upload with auto-verification feedback.
+   - Non-negative value clamping on input fields.
+2. **`ChatPage.tsx`**:
+   - Interactive AI Copilot chat interface.
+   - Displays live grounding badge (`🔬 Grounded in Master's Profile` vs `🎓 Grounded in Class 12th Profile`).
+   - Markdown table rendering, status badges, and expandable agent execution trajectory log.
+3. **`UniversitiesPage.tsx` & `UniversityDetailPage.tsx`**:
+   - Multi-country university finder with Tier categorization (Reach, Target, Safety).
+4. **`BudgetPage.tsx`**:
+   - Live tuition & living expense breakdown calculator supporting USD ($) ↔ INR (₹) conversion.
+5. **`ScholarshipsPage.tsx`**:
+   - Match finder showing 3-state eligibility badges (`Eligible`, `Ineligible`, `Unknown Requirement`).
+6. **`TimelinePage.tsx`**:
+   - Application roadmap with custom user-defined intakes, custom task creation modal, and local persistence.
+7. **`ReportsPage.tsx`**:
+   - Executive PDF report viewer with direct email dispatch trigger.
+
+---
+
+## 12. Testing, Verification & Operational Quickstart
+
+### Environment Startup Command
+To launch the full stack (FastAPI Backend, Gmail MCP, Core Tools MCP, React Frontend):
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\start.ps1
 ```
 
-### Manual Individual Commands:
-- **FastAPI Backend**: `cd backend && .\venv\Scripts\uvicorn app.main:app --port 8000 --reload`
-- **Gmail MCP Server**: `cd backend && .\venv\Scripts\python -m mcp_servers.gmail_mcp_server`
-- **Core Tools MCP Server**: `cd backend && .\venv\Scripts\python -m mcp_servers.core_tools_mcp_server`
-- **Frontend App**: `cd frontend && npm run dev`
+### Automated Verification Commands
+
+#### 1. Backend Pytest Execution
+Runs all 46 backend unit, integration, benchmark, and graph execution tests:
+```powershell
+cd backend
+.\venv\Scripts\python.exe -m pytest
+```
+
+#### 2. Frontend TypeScript Build Verification
+Ensures 0 compilation or type errors across React components:
+```powershell
+cd frontend
+npx tsc --noEmit
+```
 
 ---
 
-*EduPilot AI - Technical Manual & System Guide*
+*EduPilot AI – System Architecture Manual & Technical Reference Guide*

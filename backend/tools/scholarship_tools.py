@@ -69,6 +69,9 @@ def extract_scholarship_min_cgpa_from_text(text: str) -> Optional[float]:
     return None
 
 
+from app.schemas.eligibility import evaluate_cgpa_eligibility, EligibilityStatus
+
+
 def compute_scholarship_eligibility(
     user_cgpa: Optional[float],
     req_cgpa: Optional[float],
@@ -77,28 +80,21 @@ def compute_scholarship_eligibility(
     Computes strict 3-state scholarship eligibility: 'eligible', 'ineligible', or 'unknown'.
     Missing requirements are NEVER treated as eligible.
     """
-    if user_cgpa is not None and req_cgpa is None:
-        return {
-            "eligibility_status": "unknown",
-            "is_eligible": False,  # Strict: missing facts are NOT eligible
-            "missing_requirements": ["min_cgpa"],
-            "reason": "Scholarship source snippet does not state minimum CGPA requirement.",
-        }
-
-    if user_cgpa is None or user_cgpa >= req_cgpa:
-        return {
-            "eligibility_status": "eligible",
-            "is_eligible": True,
-            "missing_requirements": [],
-            "reason": "CGPA requirement satisfied.",
-        }
+    if user_cgpa is None and req_cgpa is None:
+        status, reason = EligibilityStatus.NOT_EVALUATED, "No student CGPA provided and requirement not specified."
+        is_elig = False
+        missing = []
     else:
-        return {
-            "eligibility_status": "ineligible",
-            "is_eligible": False,
-            "missing_requirements": [],
-            "reason": f"Required CGPA ({req_cgpa}) exceeds student CGPA ({user_cgpa}).",
-        }
+        status, reason = evaluate_cgpa_eligibility(user_cgpa, req_cgpa)
+        is_elig = (status == EligibilityStatus.ELIGIBLE)
+        missing = ["min_cgpa"] if status == EligibilityStatus.UNKNOWN and req_cgpa is None else []
+
+    return {
+        "eligibility_status": status.value,
+        "is_eligible": is_elig,
+        "missing_requirements": missing,
+        "reason": reason,
+    }
 
 
 async def _search_local_db_scholarships(
@@ -106,8 +102,8 @@ async def _search_local_db_scholarships(
     cgpa: Optional[float] = None,
     nationality: str = "India",
     limit: int = 5,
-) -> List[Dict[str, Any]]:
-    """Query local PostgreSQL database for verified matching scholarships."""
+) -> Dict[str, Any]:
+    """Query local PostgreSQL database for verified matching scholarships with typed error handling."""
     try:
         from app.database import AsyncSessionLocal
         from app.models.scholarship import Scholarship
@@ -139,9 +135,14 @@ async def _search_local_db_scholarships(
                     "url": s.application_url or f"https://www.google.com/search?q={s.name.replace(' ', '+')}",
                     "source": "EduPilot Verified Database",
                 })
-            return results
-    except Exception:
-        return []
+            return {"status": "success", "data": results}
+    except Exception as e:
+        return {
+            "status": "error",
+            "error_type": "DATABASE_ERROR",
+            "message": f"Database unavailable: {str(e)}",
+            "data": [],
+        }
 
 
 async def search_scholarships_tool(
@@ -192,11 +193,14 @@ async def search_scholarships_tool(
             return results[:limit]
 
     # Fallback to local PostgreSQL database search if Tavily search fails or returns empty results
-    local_results = await _search_local_db_scholarships(
+    local_db_res = await _search_local_db_scholarships(
         country=country,
         cgpa=cgpa,
         nationality=nationality,
         limit=limit,
     )
-    return local_results
+    if isinstance(local_db_res, dict) and local_db_res.get("status") == "error":
+        return [{"status": "error", "error_type": "DATABASE_ERROR", "message": local_db_res.get("message")}]
+    return local_db_res.get("data", []) if isinstance(local_db_res, dict) else local_db_res
+
 

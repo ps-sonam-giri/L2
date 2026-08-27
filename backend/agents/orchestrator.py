@@ -247,12 +247,36 @@ async def tool_execute_node(state: AgentState) -> AgentState:
             or tool_args.get("user_confirmed") is True
         )
         if not hitl_approved:
+            approval_id_str = str(uuid.uuid4())
+            user_id = state.get("user_id")
+            session_id = state.get("session_id")
+
+            # Persist ApprovalRequest in Database if user_id is provided
+            if user_id:
+                try:
+                    from app.database import AsyncSessionLocal
+                    from app.models.approval import ApprovalRequest
+                    async with AsyncSessionLocal() as session:
+                        app_req = ApprovalRequest(
+                            id=uuid.UUID(approval_id_str),
+                            user_id=uuid.UUID(str(user_id)),
+                            session_id=session_id,
+                            action=tool_name,
+                            arguments=tool_args,
+                            status="PENDING",
+                        )
+                        session.add(app_req)
+                        await session.commit()
+                except Exception:
+                    pass
+
             result = {
                 "tool": tool_name,
                 "status": "blocked",
-                "observation": f"Permission Denied: Side-effect tool '{tool_name}' requires explicit human-in-the-loop (HITL) approval token.",
+                "observation": f"Permission Denied: Side-effect tool '{tool_name}' requires explicit human-in-the-loop (HITL) approval. Approval Request ID: {approval_id_str}",
                 "requires_approval": True,
                 "approval_action": tool_name,
+                "approval_id": approval_id_str,
             }
             observations = list(state.get("observations", []))
             observations.append(result)
@@ -262,8 +286,10 @@ async def tool_execute_node(state: AgentState) -> AgentState:
                 "pending_action": None,
                 "requires_approval": True,
                 "approval_action": tool_name,
+                "approval_id": approval_id_str,
                 "agents_executed": executed,
             }
+
 
     # Execute tool
     result = await execute_tool(tool_name, tool_args)

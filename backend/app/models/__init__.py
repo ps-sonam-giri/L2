@@ -6,6 +6,7 @@ from app.models.scholarship import Scholarship
 from app.models.application import Application
 from app.models.agent_log import AgentLog
 from app.models.report import Report
+from app.models.approval import ApprovalRequest
 
 __all__ = [
     "User",
@@ -16,4 +17,6 @@ __all__ = [
     "Application",
     "AgentLog",
     "Report",
+    "ApprovalRequest",
 ]
+

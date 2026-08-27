@@ -34,18 +34,16 @@ def evaluate_answer_relevancy_and_faithfulness(
     # 1. Answer Relevancy Score (0.0 to 1.0)
     if query_words:
         overlap = len(query_words.intersection(response_words))
-        relevancy_score = round(min(1.0, max(0.40, (overlap / len(query_words)) + 0.35)), 2)
+        relevancy_score = round(min(1.0, max(0.0, overlap / len(query_words))), 2)
     else:
         relevancy_score = 0.85
 
-    # 2. Faithfulness / Grounding Score (0.0 to 1.0)
+    # 2. Faithfulness / Grounding Score (0.0 to 1.0) - EVIDENCE ONLY (User Query is NOT Evidence)
     ctx_parts = []
     if search_context:
         ctx_parts.extend([str(c) for c in search_context if c and str(c) != "None yet."])
     if student_profile:
         ctx_parts.append(str(student_profile))
-    if user_query:
-        ctx_parts.append(user_query)
 
     full_ref_text = " ".join(ctx_parts).lower()
     ref_digits = set(re.findall(r'\b\d{2,6}\b', full_ref_text))
@@ -58,18 +56,20 @@ def evaluate_answer_relevancy_and_faithfulness(
         if len(clean_d) >= 2 and clean_d not in ["2024", "2025", "2026"]:
             resp_digits.add(clean_d)
 
-    # Calculate numeric grounding score
+    # Calculate exact numeric grounding score against evidence ONLY
     if resp_digits:
-        supported_nums = sum(1 for d in resp_digits if d in full_ref_text or any(d in rd for rd in ref_digits))
+        supported_nums = sum(1 for d in resp_digits if d in ref_digits or any(d == rd for rd in ref_digits))
         num_score = supported_nums / len(resp_digits)
     else:
-        num_score = 1.0
+        num_score = 1.0 if full_ref_text else 0.0
 
-    # Calculate text claim entity grounding score
+    # Calculate text claim entity grounding score against evidence ONLY
     key_resp_words = [w for w in response_words if len(w) >= 4]
-    if key_resp_words:
+    if key_resp_words and full_ref_text:
         supported_words = sum(1 for w in key_resp_words if w in full_ref_text)
         text_score = supported_words / len(key_resp_words)
+    elif key_resp_words:
+        text_score = 0.0
     else:
         text_score = 1.0
 
@@ -92,6 +92,7 @@ def evaluate_answer_relevancy_and_faithfulness(
             "faithfulness_rating": "Verified Grounded" if faithfulness_score >= 0.75 else "Partially Grounded" if faithfulness_score >= 0.45 else "Unverified / Hallucination"
         }
     }
+
 
 
 

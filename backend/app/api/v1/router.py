@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.api.v1 import profile, agents, universities, reports
+from app.api.v1 import profile, agents, universities, reports, approvals
 
 api_router = APIRouter(prefix="/api/v1")
 
@@ -10,3 +10,5 @@ api_router.include_router(profile.router)
 api_router.include_router(agents.router)
 api_router.include_router(universities.router)
 api_router.include_router(reports.router)
+api_router.include_router(approvals.router)
+

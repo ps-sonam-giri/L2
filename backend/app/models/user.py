@@ -8,6 +8,9 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+from app.models.approval import ApprovalRequest
+
+
 
 
 class User(Base):
@@ -45,6 +48,10 @@ class User(Base):
     agent_logs: Mapped[list["AgentLog"]] = relationship(
         "AgentLog", back_populates="user", cascade="all, delete-orphan"
     )
+    approval_requests: Mapped[list["ApprovalRequest"]] = relationship(
+        "ApprovalRequest", back_populates="user", cascade="all, delete-orphan"
+    )
+
 
     def __repr__(self) -> str:
         return f"<User id={self.id} email={self.email}>"

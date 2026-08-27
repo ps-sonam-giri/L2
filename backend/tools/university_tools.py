@@ -70,6 +70,10 @@ def extract_min_cgpa_from_text(text: str) -> Optional[float]:
     return None
 
 
+from app.schemas.eligibility import compute_strict_eligibility, EligibilityStatus
+from app.schemas.financial import extract_financial_fact_from_text, FinancialFact
+
+
 def compute_university_eligibility(
     user_max_tuition: Optional[float],
     user_min_cgpa: Optional[float],
@@ -77,46 +81,16 @@ def compute_university_eligibility(
     est_min_cgpa: Optional[float],
 ) -> Dict[str, Any]:
     """
-    Computes strict 3-state eligibility: 'eligible', 'ineligible', or 'unknown'.
+    Computes strict 3-state eligibility: 'eligible', 'ineligible', 'unknown', or 'not_evaluated'.
     Missing requirements are NEVER treated as eligible.
     """
-    missing_requirements = []
-    if user_max_tuition is not None and est_tuition is None:
-        missing_requirements.append("avg_tuition_usd_per_year")
-    if user_min_cgpa is not None and est_min_cgpa is None:
-        missing_requirements.append("min_cgpa")
-
-    # If user specified budget/CGPA constraints but facts are missing, status is 'unknown'
-    if missing_requirements:
-        return {
-            "eligibility_status": "unknown",
-            "eligible": False,  # Strict: missing facts are NOT eligible
-            "missing_requirements": missing_requirements,
-            "reason": f"Insufficient source data to verify: {', '.join(missing_requirements)}",
-        }
-
-    is_budget_ok = True if user_max_tuition is None else (est_tuition <= user_max_tuition)
-    is_cgpa_ok = True if user_min_cgpa is None else (user_min_cgpa >= est_min_cgpa)
-
-    if is_budget_ok and is_cgpa_ok:
-        return {
-            "eligibility_status": "eligible",
-            "eligible": True,
-            "missing_requirements": [],
-            "reason": "All specified tuition and CGPA constraints sourced and satisfied.",
-        }
-    else:
-        reasons = []
-        if not is_budget_ok:
-            reasons.append(f"Tuition (${est_tuition:,.0f}/yr) exceeds budget (${user_max_tuition:,.0f}/yr)")
-        if not is_cgpa_ok:
-            reasons.append(f"Required CGPA ({est_min_cgpa}) exceeds student CGPA ({user_min_cgpa})")
-        return {
-            "eligibility_status": "ineligible",
-            "eligible": False,
-            "missing_requirements": [],
-            "reason": "; ".join(reasons),
-        }
+    res = compute_strict_eligibility(
+        user_max_tuition=user_max_tuition,
+        user_min_cgpa=user_min_cgpa,
+        est_tuition=est_tuition,
+        est_min_cgpa=est_min_cgpa,
+    )
+    return res.model_dump()
 
 
 async def _search_local_db_universities(
@@ -125,8 +99,8 @@ async def _search_local_db_universities(
     min_cgpa: Optional[float] = None,
     course_interest: Optional[str] = None,
     limit: int = 5,
-) -> List[Dict[str, Any]]:
-    """Query local PostgreSQL database for verified matching universities."""
+) -> Dict[str, Any]:
+    """Query local PostgreSQL database for verified matching universities with typed error handling."""
     try:
         from app.database import AsyncSessionLocal
         from app.models.university import University
@@ -161,6 +135,8 @@ async def _search_local_db_universities(
                     "country": c_name,
                     "min_cgpa": u.min_cgpa,
                     "avg_tuition_usd_per_year": u.avg_tuition_usd_per_year,
+                    "tuition_currency": "USD",
+                    "tuition_period": "year",
                     "eligibility_status": elig["eligibility_status"],
                     "eligible": elig["eligible"],
                     "missing_requirements": elig["missing_requirements"],
@@ -169,9 +145,14 @@ async def _search_local_db_universities(
                     "url": u.website or f"https://www.google.com/search?q={u.name.replace(' ', '+')}",
                     "source": "EduPilot Verified Database",
                 })
-            return results
-    except Exception:
-        return []
+            return {"status": "success", "data": results}
+    except Exception as e:
+        return {
+            "status": "error",
+            "error_type": "DATABASE_ERROR",
+            "message": f"Database unavailable: {str(e)}",
+            "data": [],
+        }
 
 
 async def search_universities_tool(
@@ -203,7 +184,8 @@ async def search_universities_tool(
             full_text = f"{title} {snippet}"
             
             # Extract structured fields ONLY from authoritative source text
-            est_tuition = extract_tuition_from_text(full_text)
+            fin_fact = extract_financial_fact_from_text(full_text, source_url=r.get("url"))
+            est_tuition = fin_fact.amount if (fin_fact and fin_fact.currency == "USD" and fin_fact.period in ["year", "academic year"]) else extract_tuition_from_text(full_text)
             est_min_cgpa = extract_min_cgpa_from_text(full_text)
 
             # Strict 3-state eligibility computation
@@ -219,6 +201,7 @@ async def search_universities_tool(
                 "country": country or "International",
                 "min_cgpa": est_min_cgpa,
                 "avg_tuition_usd_per_year": est_tuition,
+                "financial_fact": fin_fact.model_dump() if fin_fact else None,
                 "eligibility_status": elig["eligibility_status"],
                 "eligible": elig["eligible"],
                 "missing_requirements": elig["missing_requirements"],
@@ -231,12 +214,16 @@ async def search_universities_tool(
             return results[:limit]
 
     # Fallback to local PostgreSQL database search if Tavily search fails or returns empty results
-    local_results = await _search_local_db_universities(
+    local_db_res = await _search_local_db_universities(
         country=country,
         max_tuition_usd=max_tuition_usd,
         min_cgpa=min_cgpa,
         course_interest=course_interest,
         limit=limit,
     )
-    return local_results
+    if isinstance(local_db_res, dict) and local_db_res.get("status") == "error":
+        # Return structured error dict inside list or propagate error
+        return [{"status": "error", "error_type": "DATABASE_ERROR", "message": local_db_res.get("message")}]
+    return local_db_res.get("data", []) if isinstance(local_db_res, dict) else local_db_res
+
 

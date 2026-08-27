@@ -97,9 +97,41 @@ class MCPClient:
         self.discovered_schemas = discovered_tools
         return discovered_tools
 
+    def validate_arguments_against_schema(self, tool_name: str, arguments: Dict[str, Any]) -> Optional[str]:
+        """Validate argument names, required parameters, and basic types against discovered MCP schema."""
+        tool_def = self.discovered_schemas.get(tool_name)
+        if not tool_def:
+            return None
+        
+        schema = tool_def.get("inputSchema") or tool_def.get("parameters") or {}
+        if not isinstance(schema, dict):
+            return None
+
+        required_fields = schema.get("required", [])
+        for field in required_fields:
+            if field not in arguments or arguments[field] is None:
+                return f"Missing required parameter '{field}'"
+
+        properties = schema.get("properties", {})
+        if isinstance(properties, dict):
+            for key, val in arguments.items():
+                if key in properties and isinstance(properties[key], dict):
+                    expected_type = properties[key].get("type")
+                    if expected_type == "string" and not isinstance(val, str):
+                        return f"Parameter '{key}' must be a string, got {type(val).__name__}"
+                    elif expected_type in ["number", "integer"] and not isinstance(val, (int, float)):
+                        return f"Parameter '{key}' must be a number, got {type(val).__name__}"
+                    elif expected_type == "boolean" and not isinstance(val, bool):
+                        return f"Parameter '{key}' must be a boolean, got {type(val).__name__}"
+                    elif expected_type == "array" and not isinstance(val, list):
+                        return f"Parameter '{key}' must be a list/array, got {type(val).__name__}"
+
+        return None
+
     async def call_mcp_tool(self, tool_name: str, arguments: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """
         Executes a tool on its discovered MCP server over formal JSON-RPC 2.0 protocol endpoint /mcp.
+        Performs pre-dispatch schema validation against discovered JSON schemas.
         Returns the response dict or None if MCP server call fails/unreachable.
         """
         server_url = self._tool_to_server_map.get(tool_name)
@@ -112,6 +144,18 @@ class MCPClient:
         if not server_url:
             logger.warning("Tool not found on any active MCP server", tool=tool_name)
             return None
+
+        # Pre-dispatch JSON schema validation
+        val_error = self.validate_arguments_against_schema(tool_name, arguments)
+        if val_error:
+            logger.warning("MCP pre-dispatch schema validation failed", tool=tool_name, error=val_error)
+            return {
+                "tool": tool_name,
+                "status": "error",
+                "error_type": "VALIDATION_ERROR",
+                "error": f"MCP Schema Validation Error: {val_error}",
+                "protocol": "mcp_schema_validation",
+            }
 
         try:
             async with httpx.AsyncClient(timeout=15.0) as client:
@@ -140,6 +184,7 @@ class MCPClient:
         except Exception as e:
             logger.warning("Failed to execute tool via MCP endpoint", tool=tool_name, error=str(e))
             return None
+
 
 
 # Global singleton instance

@@ -1,9 +1,10 @@
 """
-Unit tests for MCP Client discovery and HTTP dispatch primitives.
+Unit tests for MCP Client discovery and official MCP SDK SSE dispatch primitives.
 """
 
-import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
+import pytest
+
 from tools.mcp_client import MCPClient
 from tools.registry import execute_tool, get_tool_schemas
 
@@ -11,20 +12,22 @@ from tools.registry import execute_tool, get_tool_schemas
 @pytest.mark.asyncio
 async def test_mcp_client_discovery():
     client = MCPClient(server_urls=["http://localhost:8001"])
-    
-    mock_resp = MagicMock()
-    mock_resp.status_code = 200
-    mock_resp.json.return_value = {
-        "jsonrpc": "2.0",
-        "id": 1,
-        "result": {
-            "tools": [
-                {"name": "send_email", "description": "Send email via Gmail MCP"}
-            ]
-        }
-    }
 
-    with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=mock_resp):
+    mock_session = AsyncMock()
+    mock_tool = MagicMock()
+    mock_tool.name = "send_email"
+    mock_tool.description = "Send email via Gmail MCP"
+    mock_tool.inputSchema = {"type": "object"}
+    mock_list_res = MagicMock()
+    mock_list_res.tools = [mock_tool]
+    mock_session.list_tools.return_value = mock_list_res
+
+    mock_cm = AsyncMock()
+    mock_cm.__aenter__.return_value = (MagicMock(), MagicMock())
+
+    with patch("tools.mcp_client.sse_client", return_value=mock_cm), \
+         patch("tools.mcp_client.ClientSession", return_value=mock_session):
+        mock_session.__aenter__.return_value = mock_session
         tools = await client.discover_tools()
         assert "send_email" in tools
         assert client._tool_to_server_map.get("send_email") == "http://localhost:8001"
@@ -35,15 +38,19 @@ async def test_mcp_client_call_dispatch():
     client = MCPClient(server_urls=["http://localhost:8001"])
     client._tool_to_server_map["send_email"] = "http://localhost:8001"
 
-    mock_resp = MagicMock()
-    mock_resp.status_code = 200
-    mock_resp.json.return_value = {
-        "jsonrpc": "2.0",
-        "id": 100,
-        "result": {"raw": {"status": "success", "message": "Dispatched"}}
-    }
+    mock_session = AsyncMock()
+    mock_content = MagicMock()
+    mock_content.text = '{"status": "success", "message": "Dispatched"}'
+    mock_call_res = MagicMock()
+    mock_call_res.content = [mock_content]
+    mock_session.call_tool.return_value = mock_call_res
 
-    with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=mock_resp):
+    mock_cm = AsyncMock()
+    mock_cm.__aenter__.return_value = (MagicMock(), MagicMock())
+
+    with patch("tools.mcp_client.sse_client", return_value=mock_cm), \
+         patch("tools.mcp_client.ClientSession", return_value=mock_session):
+        mock_session.__aenter__.return_value = mock_session
         result = await client.call_mcp_tool("send_email", {"to": "test@example.com"})
         assert result is not None
         assert "mcp" in result.get("protocol", "")
@@ -60,3 +67,4 @@ async def test_registry_fallback_when_mcp_offline():
     })
     assert result is not None
     assert "observation" in result or "error" in result
+

@@ -1,141 +1,107 @@
 """
 EduPilot AI – Core Tools MCP Server.
-Runs an independent MCP server on port 8002 exposing university, scholarship,
-finance, and document tools for AI agents over standard MCP endpoints.
+Runs an independent Model Context Protocol (MCP) server exposing university, scholarship,
+finance, and document tools for AI agents using the official MCP Python SDK and SSE transport.
 
 Run standalone:
     python -m mcp_servers.core_tools_mcp_server
 """
 
+import json
 import sys
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 import uvicorn
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from starlette.applications import Starlette
+from starlette.middleware import Middleware
+from starlette.middleware.cors import CORSMiddleware
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+from starlette.routing import Mount, Route
+
+import mcp.types as types
+from mcp.server import Server
+from mcp.server.sse import SseServerTransport
 
 # Ensure backend root is on sys.path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.config import settings
-from tools.registry import get_tool_schemas, execute_local_tool
+from tools.registry import execute_local_tool, get_tool_schemas
 
-app = FastAPI(
-    title="EduPilot Core Tools MCP Server",
-    description="Custom Model Context Protocol (MCP) Server for Core Domain Tools",
-    version="1.0.0",
-)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# Official MCP Server instance
+mcp_server = Server("EduPilot Core Tools MCP Server")
 
 
-class MCPToolCallRequest(BaseModel):
-    tool: str = Field(..., description="Tool name to execute, e.g. 'search_universities', 'search_scholarships'")
-    arguments: Dict[str, Any] = Field(default_factory=dict, description="Arguments for tool execution")
+@mcp_server.list_tools()
+async def handle_list_tools() -> List[types.Tool]:
+    """Returns all available core domain MCP tools registered in tools/registry.py as MCP Tool objects."""
+    schemas = get_tool_schemas()
+    tools: List[types.Tool] = []
+    for s in schemas:
+        tools.append(
+            types.Tool(
+                name=s["name"],
+                description=s.get("description", ""),
+                inputSchema=s.get("parameters", {"type": "object", "properties": {}}),
+            )
+        )
+    return tools
 
 
-class JSONRPCRequest(BaseModel):
-    jsonrpc: str = Field("2.0", description="JSON-RPC version")
-    id: Any = Field(None, description="Request identifier")
-    method: str = Field(..., description="MCP JSON-RPC method: 'initialize', 'tools/list', or 'tools/call'")
-    params: Dict[str, Any] = Field(default_factory=dict, description="Parameters for method execution")
+@mcp_server.call_tool()
+async def handle_call_tool(name: str, arguments: Dict[str, Any]) -> List[types.TextContent]:
+    """Executes core tool via official MCP Server call_tool handler."""
+    res = await execute_local_tool(name, arguments or {})
+    text_content = json.dumps(res) if isinstance(res, (dict, list)) else str(res)
+    return [types.TextContent(type="text", text=text_content)]
 
 
-@app.get("/health")
-async def health_check():
-    return {
+# SSE Transport setup
+sse = SseServerTransport("/messages/")
+
+
+async def handle_sse(scope, receive, send):
+    async with sse.connect_sse(scope, receive, send) as (read_stream, write_stream):
+        await mcp_server.run(read_stream, write_stream, mcp_server.create_initialization_options())
+    return Response()
+
+
+async def sse_endpoint(request: Request) -> Response:
+    return await handle_sse(request.scope, request.receive, request._send)
+
+
+async def health_check(request: Request) -> JSONResponse:
+    return JSONResponse({
         "status": "active",
         "server": "EduPilot Core Tools MCP Server",
         "port": getattr(settings, "mcp_postgres_server_port", 8003),
         "tools_count": len(get_tool_schemas()),
-        "protocol": "Model Context Protocol JSON-RPC 2.0 / HTTP",
-    }
+        "protocol": "Model Context Protocol SDK / SSE",
+    })
 
 
-@app.get("/manifest.json")
-@app.get("/tools/list")
-async def list_mcp_tools():
-    """Returns all available core domain MCP tools registered in tools/registry.py."""
-    return {"tools": get_tool_schemas()}
+routes = [
+    Route("/health", endpoint=health_check, methods=["GET"]),
+    Route("/sse", endpoint=sse_endpoint, methods=["GET"]),
+    Mount("/messages", app=sse.handle_post_message),
+]
 
+middleware = [
+    Middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+]
 
-@app.post("/tools/call")
-async def call_mcp_tool(request: MCPToolCallRequest):
-    """Executes core tool via REST endpoint."""
-    result = await execute_local_tool(request.tool, request.arguments)
-    if isinstance(result, dict) and "error" in result:
-        raise HTTPException(status_code=400, detail=result["error"])
-    return result
-
-
-@app.post("/mcp")
-@app.post("/jsonrpc")
-async def handle_mcp_jsonrpc(req: JSONRPCRequest):
-    """Formal Model Context Protocol (MCP) JSON-RPC 2.0 handler."""
-    req_id = req.id if req.id is not None else 1
-
-    if req.method == "initialize":
-        return {
-            "jsonrpc": "2.0",
-            "id": req_id,
-            "result": {
-                "protocolVersion": "2024-11-05",
-                "capabilities": {"tools": {}},
-                "serverInfo": {
-                    "name": "EduPilot Core Tools MCP Server",
-                    "version": "1.0.0",
-                },
-            },
-        }
-
-    if req.method == "tools/list":
-        return {
-            "jsonrpc": "2.0",
-            "id": req_id,
-            "result": {"tools": get_tool_schemas()},
-        }
-
-    if req.method == "tools/call":
-        tool_name = req.params.get("name") or req.params.get("tool")
-        arguments = req.params.get("arguments", {})
-        if not tool_name:
-            return {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "error": {"code": -32602, "message": "Missing tool name in params"},
-            }
-
-        res = await execute_local_tool(tool_name, arguments)
-        return {
-            "jsonrpc": "2.0",
-            "id": req_id,
-            "result": {
-                "content": [
-                    {
-                        "type": "text",
-                        "text": res if isinstance(res, str) else str(res),
-                    }
-                ],
-                "raw": res,
-            },
-        }
-
-    return {
-        "jsonrpc": "2.0",
-        "id": req_id,
-        "error": {"code": -32601, "message": f"Method '{req.method}' not found"},
-    }
-
+app = Starlette(routes=routes, middleware=middleware)
 
 if __name__ == "__main__":
     port = getattr(settings, "mcp_postgres_server_port", 8002)
-    print(f"Starting Custom Core Tools MCP Server on http://localhost:{port}...")
+    print(f"Starting EduPilot Core Tools MCP Server (MCP SDK / SSE) on http://localhost:{port}...")
     uvicorn.run(app, host="0.0.0.0", port=port)
+

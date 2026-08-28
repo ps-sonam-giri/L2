@@ -1,14 +1,19 @@
 """
 EduPilot AI – Model Context Protocol (MCP) Client Module.
 
-Provides discovery and JSON-RPC/HTTP execution primitives to invoke tools
-registered on external or local MCP servers over standard endpoints.
+Provides discovery and tool execution primitives to invoke tools registered on
+external or local MCP servers using the official MCP Python SDK and SSE transport.
 """
 
+import asyncio
+import json
 import time
 from typing import Any, Dict, List, Optional
-import httpx
+
 import structlog
+from mcp.client.session import ClientSession
+from mcp.client.sse import sse_client
+
 from app.config import settings
 
 logger = structlog.get_logger(__name__)
@@ -21,7 +26,7 @@ DEFAULT_MCP_SERVERS = [
 
 
 class MCPClient:
-    """Client for discovering and executing tools on MCP servers via Model Context Protocol JSON-RPC 2.0 endpoints."""
+    """Client for discovering and executing tools on MCP servers using official MCP Python SDK over SSE transport."""
 
     def __init__(self, server_urls: Optional[List[str]] = None):
         self.server_urls = server_urls or DEFAULT_MCP_SERVERS
@@ -30,31 +35,12 @@ class MCPClient:
         self._last_discovery_time: float = 0.0
 
     async def initialize(self) -> Dict[str, Any]:
-        """Perform formal MCP JSON-RPC 2.0 initialize protocol handshake with active servers."""
-        init_results = {}
-        async with httpx.AsyncClient(timeout=0.5) as client:
-            for server_url in self.server_urls:
-                try:
-                    payload = {
-                        "jsonrpc": "2.0",
-                        "id": 0,
-                        "method": "initialize",
-                        "params": {
-                            "protocolVersion": "2024-11-05",
-                            "capabilities": {},
-                            "clientInfo": {"name": "EduPilotAI-MCPClient", "version": "1.0.0"},
-                        },
-                    }
-                    resp = await client.post(f"{server_url}/mcp", json=payload)
-                    if resp.status_code == 200:
-                        init_results[server_url] = resp.json().get("result", {})
-                except Exception as e:
-                    logger.debug("Initialize handshake failed", server=server_url, error=str(e))
-        return init_results
+        """Perform discovery handshake across active servers."""
+        return await self.discover_tools()
 
     async def discover_tools(self) -> Dict[str, Dict[str, Any]]:
         """
-        Discover tools across all active MCP servers via JSON-RPC 'tools/list'.
+        Discover tools across all active MCP servers via official MCP SDK session list_tools().
         Returns a dictionary of tool_name -> tool_definition.
         """
         now = time.time()
@@ -63,36 +49,32 @@ class MCPClient:
             return self.discovered_schemas
 
         self._last_discovery_time = now
-        await self.initialize()
         discovered_tools: Dict[str, Dict[str, Any]] = {}
         self._tool_to_server_map.clear()
 
-        async with httpx.AsyncClient(timeout=0.5) as client:
-            for server_url in self.server_urls:
-                try:
-                    # Attempt formal JSON-RPC 2.0 initialization & tool list
-                    jsonrpc_payload = {
-                        "jsonrpc": "2.0",
-                        "id": 1,
-                        "method": "tools/list",
-                        "params": {},
-                    }
-                    resp = await client.post(f"{server_url}/mcp", json=jsonrpc_payload)
-                    if resp.status_code == 200 and "result" in resp.json():
-                        tools = resp.json()["result"].get("tools", [])
-                    else:
-                        # Fallback REST endpoint
-                        resp = await client.get(f"{server_url}/tools/list")
-                        tools = resp.json().get("tools", []) if resp.status_code == 200 else []
+        for server_url in self.server_urls:
+            sse_url = f"{server_url.rstrip('/')}/sse"
+            try:
+                async def _list_tools_task():
+                    async with sse_client(sse_url) as (read_stream, write_stream):
+                        async with ClientSession(read_stream, write_stream) as session:
+                            await session.initialize()
+                            res = await session.list_tools()
+                            return res.tools
 
-                    for t in tools:
-                        name = t.get("name")
-                        if name:
-                            discovered_tools[name] = t
-                            self._tool_to_server_map[name] = server_url
-                            logger.info("Discovered MCP tool via JSON-RPC 2.0", tool=name, server=server_url)
-                except Exception as e:
-                    logger.debug("MCP server unreachable during discovery", server=server_url, error=str(e))
+                tools = await asyncio.wait_for(_list_tools_task(), timeout=2.0)
+                for t in tools:
+                    t_name = t.name
+                    t_dict = {
+                        "name": t.name,
+                        "description": t.description or "",
+                        "inputSchema": t.inputSchema or {},
+                    }
+                    discovered_tools[t_name] = t_dict
+                    self._tool_to_server_map[t_name] = server_url
+                    logger.info("Discovered MCP tool via official SDK SSE", tool=t_name, server=server_url)
+            except Exception as e:
+                logger.debug("MCP server unreachable during discovery", server=server_url, error=str(e))
 
         self.discovered_schemas = discovered_tools
         return discovered_tools
@@ -130,13 +112,12 @@ class MCPClient:
 
     async def call_mcp_tool(self, tool_name: str, arguments: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """
-        Executes a tool on its discovered MCP server over formal JSON-RPC 2.0 protocol endpoint /mcp.
+        Executes a tool on its discovered MCP server over official MCP ClientSession over SSE.
         Performs pre-dispatch schema validation against discovered JSON schemas.
         Returns the response dict or None if MCP server call fails/unreachable.
         """
         server_url = self._tool_to_server_map.get(tool_name)
 
-        # If not yet mapped, attempt discovery if not attempted recently
         if not server_url and (time.time() - self._last_discovery_time > 30.0):
             await self.discover_tools()
             server_url = self._tool_to_server_map.get(tool_name)
@@ -157,35 +138,29 @@ class MCPClient:
                 "protocol": "mcp_schema_validation",
             }
 
+        sse_url = f"{server_url.rstrip('/')}/sse"
         try:
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                jsonrpc_payload = {
-                    "jsonrpc": "2.0",
-                    "id": 100,
-                    "method": "tools/call",
-                    "params": {"name": tool_name, "arguments": arguments},
-                }
-                logger.info("Dispatching tool execution over Model Context Protocol (JSON-RPC 2.0)", tool=tool_name, server=f"{server_url}/mcp")
-                resp = await client.post(f"{server_url}/mcp", json=jsonrpc_payload)
-                if resp.status_code == 200:
-                    res_json = resp.json()
-                    if "result" in res_json:
-                        raw_result = res_json["result"].get("raw", res_json["result"])
-                        return {"tool": tool_name, "observation": raw_result, "protocol": "mcp_jsonrpc_2.0"}
-                    elif "error" in res_json:
-                        return {"tool": tool_name, "error": res_json["error"].get("message"), "protocol": "mcp_jsonrpc_2.0"}
-                
-                # Fallback REST dispatch
-                payload = {"tool": tool_name, "arguments": arguments}
-                resp_rest = await client.post(f"{server_url}/tools/call", json=payload)
-                if resp_rest.status_code == 200:
-                    return {"tool": tool_name, "observation": resp_rest.json(), "protocol": "mcp_rest_fallback"}
-                return {"tool": tool_name, "error": f"MCP HTTP {resp_rest.status_code}", "protocol": "mcp"}
-        except Exception as e:
-            logger.warning("Failed to execute tool via MCP endpoint", tool=tool_name, error=str(e))
-            return None
+            async def _call_tool_task():
+                async with sse_client(sse_url) as (read_stream, write_stream):
+                    async with ClientSession(read_stream, write_stream) as session:
+                        await session.initialize()
+                        call_res = await session.call_tool(tool_name, arguments)
+                        if call_res.content and len(call_res.content) > 0:
+                            raw_text = call_res.content[0].text
+                            try:
+                                obs_data = json.loads(raw_text)
+                            except Exception:
+                                obs_data = raw_text
+                            return {"tool": tool_name, "observation": obs_data, "protocol": "mcp_sdk_sse"}
+                        return {"tool": tool_name, "observation": {}, "protocol": "mcp_sdk_sse"}
 
+            logger.info("Dispatching tool execution over MCP SDK SSE", tool=tool_name, server=sse_url)
+            return await asyncio.wait_for(_call_tool_task(), timeout=10.0)
+        except Exception as e:
+            logger.warning("Failed to execute tool via MCP SDK SSE", tool=tool_name, error=str(e))
+            return None
 
 
 # Global singleton instance
 mcp_client = MCPClient()
+

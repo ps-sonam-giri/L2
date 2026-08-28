@@ -74,7 +74,7 @@ Powered by **LangGraph stateful agent orchestration**, **custom Model Context Pr
 
 ### Core System Components:
 1. **ReAct Orchestrator Node (`backend/agents/orchestrator.py`)**: Bounded central decision loop that perceives student profile data (CGPA, backlogs, budget, degree), reasons over accumulated observations, and decides next tool actions.
-2. **Model Context Protocol (MCP) Tool Suite (`backend/tools/`)**: Typed, schema-validated tool ecosystem exposing `search_universities`, `search_scholarships`, `calculate_financial_breakdown`, `extract_transcript_data`, and `tavily_search` via formal JSON-RPC 2.0.
+2. **Model Context Protocol (MCP) Tool Suite (`backend/tools/`)**: Typed, schema-validated tool ecosystem exposing `search_universities`, `search_scholarships`, `calculate_financial_breakdown`, `extract_transcript_data`, and `tavily_search` via official `mcp` Python SDK and SSE transport.
 3. **Reflection & Verification Node (`backend/agents/verifier.py`)**: Automated audit engine enforcing hard CGPA constraints, tuition budget caps, factual grounding, and web claim citations before final output release.
 4. **Report & Email Dispatcher (`backend/services/report_service.py` & `backend/mcp_tools/gmail_mcp.py`)**: Renders executive summary PDFs via ReportLab and delivers email reports over Gmail MCP server.
 
@@ -100,9 +100,9 @@ Located in `backend/tools/document_tools.py`, the engine processes uploaded PDFs
 
 ## ⚡ Model Context Protocol (MCP) Integration
 
-EduPilot AI leverages two standalone MCP Servers:
-1. **Gmail MCP Server (`http://localhost:8001`)**: Handles direct email dispatch of PDF reports to user inboxes using SMTP with a local fallback queue (`backend/reports/sent_emails/`).
-2. **Core Tools MCP Server (`http://localhost:8003`)**: Exposes university search, scholarship lookup, and financial calculation tools over JSON-RPC.
+EduPilot AI leverages two standalone MCP Servers built using the official `mcp` Python SDK (`mcp.server.Server`) over SSE transport:
+1. **Gmail MCP Server (`http://localhost:8001/sse`)**: Handles direct email dispatch of PDF reports to user inboxes using SMTP with a local fallback queue (`backend/reports/sent_emails/`).
+2. **Core Tools MCP Server (`http://localhost:8003/sse`)**: Exposes university search, scholarship lookup, document extraction, and financial calculation tools over official MCP SDK SSE transport.
 
 ---
 
@@ -196,10 +196,24 @@ cd backend
 .\venv\Scripts\python.exe -m pytest -v
 ```
 
+---
+
+## 📦 Packaging & Resubmission Instructions
+
+Before zip submission or sharing:
+1. **Clean Runtime Test Artifacts**:
+   ```powershell
+   Remove-Item -Path "backend/reports/generated/*.pdf" -Force -ErrorAction SilentlyContinue
+   Remove-Item -Path "backend/reports/generated/sent_emails/*" -Force -Recurse -ErrorAction SilentlyContinue
+   ```
+2. **Pre-Zip Security Check**:
+   - Ensure `backend/.env` (which contains live API keys and SMTP credentials) is **NEVER** included in submitted zip files. `.gitignore` explicitly excludes `.env` and `backend/.env`.
+   - Distribute only `.env.example` with placeholder credentials.
 
 ---
 
 ## 📜 License
 
 EduPilot AI is open-source software licensed under the **MIT License**.
+
 

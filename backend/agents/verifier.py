@@ -66,10 +66,28 @@ def _get_target_country(state: AgentState) -> str | None:
 def _check_target_country_exclusivity(
     candidate_message: str,
     target_country: str,
+    unis: List[Dict[str, Any]] = None,
     user_query: str = "",
-    profile_country: str = None,
 ) -> List[str]:
-    return []
+    """Flag responses that recommend universities outside the student's target country when query/profile is country-specific."""
+    violations: List[str] = []
+    if not target_country:
+        return violations
+
+    unis = unis or []
+    target_c_lower = target_country.lower()
+
+    for uni in unis:
+        uni_name = uni.get("name", "Unknown University")
+        uni_country = str(uni.get("country", "")).lower()
+        if uni_country and uni_country in KNOWN_COUNTRIES and uni_country != target_c_lower:
+            violations.append(
+                f"Target Country Violation: Recommended university '{uni_name}' is located in {uni_country.capitalize()}, "
+                f"which does not match the target country '{target_country.capitalize()}'."
+            )
+
+    return violations
+
 
 
 def _build_entity_evidence_map(observations: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
@@ -224,6 +242,15 @@ async def verifier_node(state: AgentState) -> AgentState:
             violations.append(
                 f"Budget Violation: University '{university.get('name')}' tuition (${tuition:,.0f}/yr) exceeds student budget (${student_budget:,.0f}/yr)."
             )
+
+    # 2.5 TARGET COUNTRY EXCLUSIVITY VERIFICATION
+    target_country = _get_target_country(state)
+    if target_country:
+        country_violations = _check_target_country_exclusivity(
+            candidate_message, target_country, unis=unis, user_query=state.get("user_query", "")
+        )
+        violations.extend(country_violations)
+
 
     # 3. ENTITY-LINKED CLAIM VERIFICATION
     entity_claim_violations = _verify_entity_linked_claims(candidate_message, unis, observations)

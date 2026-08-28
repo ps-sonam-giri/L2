@@ -99,3 +99,53 @@ async def test_verifier_flags_factual_grounding_discrepancy_under_budget():
     assert "Factual Grounding Violation" in result["verifier_critique"]
 
 
+@pytest.mark.asyncio
+async def test_verifier_flags_target_country_mismatch():
+    """Verifier must flag recommended universities located in a country other than the target country."""
+    state: AgentState = {
+        "user_query": "Find universities in Germany",
+        "student_profile": {"total_budget_usd": 30000, "cgpa": 8.5, "preferred_countries": ["Germany"]},
+        "recommended_universities": [
+            {"name": "MIT", "country": "USA", "avg_tuition_usd_per_year": 15000, "min_cgpa": 7.5}
+        ],
+        "message": "We recommend MIT in USA.",
+        "observations": [],
+        "agents_executed": [],
+    }
+
+    result = await verifier_node(state)
+    assert result["verifier_passed"] is False
+    assert "Target Country Violation" in result["verifier_critique"]
+
+
+@pytest.mark.asyncio
+async def test_verifier_flags_grounding_warning_for_unobserved_university():
+    """
+    Verifier must flag a Grounding Warning when candidate recommended_universities contains
+    an entity that was NOT present in any database or search observations.
+    """
+    state: AgentState = {
+        "user_query": "Find top universities in Germany",
+        "student_profile": {"total_budget_usd": 30000, "cgpa": 8.5},
+        "recommended_universities": [
+            {"name": "Nonexistent Hallucinated University", "avg_tuition_usd_per_year": 5000, "min_cgpa": 7.0}
+        ],
+        "message": "We recommend Nonexistent Hallucinated University for your studies.",
+        "observations": [
+            {
+                "tool": "search_universities",
+                "observation": [
+                    {"name": "Technical University of Munich", "avg_tuition_usd_per_year": 1000, "min_cgpa": 7.5}
+                ]
+            }
+        ],
+        "agents_executed": [],
+    }
+
+    result = await verifier_node(state)
+    assert result["verifier_passed"] is False
+    assert "Grounding Warning" in result["verifier_critique"]
+    assert "Nonexistent Hallucinated University" in result["verifier_critique"]
+
+
+

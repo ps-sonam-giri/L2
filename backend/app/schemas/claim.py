@@ -30,15 +30,8 @@ class VerificationResult(BaseModel):
 SUPPORTED_VERIFICATION_FIELDS = {
     "tuition",
     "min_cgpa",
-    "scholarship_amount",
-    "scholarship_eligibility",
-    "deadlines",
-    "rankings",
-    "acceptance_rates",
-    "admission_requirements",
-    "admission_guarantees",
-    "application_fees",
 }
+
 
 
 def normalize_entity_name(name: str) -> str:

@@ -42,14 +42,14 @@ def extract_financial_fact_from_text(
     if not text:
         return None
 
-    # Currency regex patterns
+    # Currency regex patterns (checking explicit currency symbols/codes first)
     currency_patterns = [
-        (r'(?:\$|USD)\s*([\d,]+(?:\.\d+)?)', "USD"),
-        (r'(?:€|EUR|euros?)\s*([\d,]+(?:\.\d+)?)', "EUR"),
-        (r'(?:£|GBP|pounds?)\s*([\d,]+(?:\.\d+)?)', "GBP"),
-        (r'(?:₹|INR|rupees?)\s*([\d,]+(?:\.\d+)?)', "INR"),
-        (r'(?:C\$|CAD)\s*([\d,]+(?:\.\d+)?)', "CAD"),
-        (r'(?:A\$|AUD)\s*([\d,]+(?:\.\d+)?)', "AUD"),
+        (r'(?:\$|USD)\s*([\d,]+(?:\.\d+)?)|\b([\d,]+(?:\.\d+)?)\s*(?:USD|\$)\b', "USD"),
+        (r'(?:€|EUR|euros?)\s*([\d,]+(?:\.\d+)?)|\b([\d,]+(?:\.\d+)?)\s*(?:€|EUR|euros?)\b', "EUR"),
+        (r'(?:£|GBP|pounds?)\s*([\d,]+(?:\.\d+)?)|\b([\d,]+(?:\.\d+)?)\s*(?:£|GBP|pounds?)\b', "GBP"),
+        (r'(?:₹|INR|rupees?)\s*([\d,]+(?:\.\d+)?)|\b([\d,]+(?:\.\d+)?)\s*(?:₹|INR|rupees?)\b', "INR"),
+        (r'(?:C\$|CAD)\s*([\d,]+(?:\.\d+)?)|\b([\d,]+(?:\.\d+)?)\s*(?:CAD|C\$)\b', "CAD"),
+        (r'(?:A\$|AUD)\s*([\d,]+(?:\.\d+)?)|\b([\d,]+(?:\.\d+)?)\s*(?:AUD|A\$)\b', "AUD"),
         (r'(?:tuition|fees?)\s*(?:of|is|:)?\s*([\d,]+(?:\.\d+)?)', "UNKNOWN"),
     ]
 
@@ -61,14 +61,18 @@ def extract_financial_fact_from_text(
         m = re.search(pattern, text, re.IGNORECASE)
         if m:
             try:
-                amt = float(m.group(1).replace(",", ""))
-                if amt >= 10:
-                    matched_amount = amt
-                    matched_currency = curr_code
-                    matched_excerpt = m.group(0)
-                    break
+                g1, g2 = m.groups() if len(m.groups()) == 2 else (m.group(1), None)
+                raw_amt = g1 or g2
+                if raw_amt:
+                    amt = float(raw_amt.replace(",", ""))
+                    if amt >= 10:
+                        matched_amount = amt
+                        matched_currency = curr_code
+                        matched_excerpt = m.group(0)
+                        break
             except ValueError:
                 pass
+
 
     if matched_amount is None:
         return None

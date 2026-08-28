@@ -241,13 +241,10 @@ async def tool_execute_node(state: AgentState) -> AgentState:
     # HITL Agent Permission Gate for Side-Effect MCP Tools
     SIDE_EFFECT_TOOLS = {"send_email", "send_report"}
     if tool_name in SIDE_EFFECT_TOOLS:
-        hitl_approved = (
-            state.get("approval_granted") is True
-            or state.get("hitl_approved") is True
-            or tool_args.get("user_confirmed") is True
-        )
-        if not hitl_approved:
+        approval_granted = state.get("approval_granted") is True
+        if not approval_granted:
             approval_id_str = str(uuid.uuid4())
+
             user_id = state.get("user_id")
             session_id = state.get("session_id")
 
@@ -267,8 +264,11 @@ async def tool_execute_node(state: AgentState) -> AgentState:
                         )
                         session.add(app_req)
                         await session.commit()
-                except Exception:
-                    pass
+                except Exception as db_err:
+                    import structlog
+                    structlog.get_logger(__name__).error("Failed to persist ApprovalRequest", error=str(db_err))
+                    raise RuntimeError(f"Database error: Failed to persist approval request '{approval_id_str}': {str(db_err)}")
+
 
             result = {
                 "tool": tool_name,

@@ -148,4 +148,66 @@ async def test_verifier_flags_grounding_warning_for_unobserved_university():
     assert "Nonexistent Hallucinated University" in result["verifier_critique"]
 
 
+@pytest.mark.asyncio
+async def test_verifier_two_universities_different_tuition_no_false_positives():
+    """
+    Two universities in the same response (Alpha USD 10,000/yr, Beta USD 15,000/yr) with correct claims for each
+    must produce ZERO false positive violations.
+    """
+    state: AgentState = {
+        "user_query": "Find universities",
+        "student_profile": {"total_budget_usd": 30000, "cgpa": 8.5},
+        "recommended_universities": [
+            {"name": "Alpha University", "avg_tuition_usd_per_year": 10000, "min_cgpa": 7.0},
+            {"name": "Beta University", "avg_tuition_usd_per_year": 15000, "min_cgpa": 7.5},
+        ],
+        "message": "Alpha University has tuition of $10,000. Beta University has tuition of $15,000.",
+        "observations": [
+            {
+                "tool": "search_universities",
+                "observation": [
+                    {"name": "Alpha University", "avg_tuition_usd_per_year": 10000, "min_cgpa": 7.0},
+                    {"name": "Beta University", "avg_tuition_usd_per_year": 15000, "min_cgpa": 7.5},
+                ],
+            }
+        ],
+        "agents_executed": [],
+    }
+
+    result = await verifier_node(state)
+    assert result["verifier_passed"] is True
+    assert "verified successfully" in result["verifier_critique"] or result["verifier_critique"] == ""
+
+
+
+@pytest.mark.asyncio
+async def test_verifier_flags_false_cgpa_claim_in_message():
+    """
+    Candidate message falsely claims 'TU Munich requires a minimum CGPA of 9.0' while observed min_cgpa is 7.5.
+    Verifier MUST flag this as a violation.
+    """
+    state: AgentState = {
+        "user_query": "Requirements for TU Munich",
+        "student_profile": {"total_budget_usd": 30000, "cgpa": 8.5},
+        "recommended_universities": [
+            {"name": "TU Munich", "avg_tuition_usd_per_year": 1000, "min_cgpa": 7.5}
+        ],
+        "message": "TU Munich requires a minimum CGPA of 9.0 for admission.",
+        "observations": [
+            {
+                "tool": "search_universities",
+                "observation": [
+                    {"name": "TU Munich", "avg_tuition_usd_per_year": 1000, "min_cgpa": 7.5}
+                ],
+            }
+        ],
+        "agents_executed": [],
+    }
+
+    result = await verifier_node(state)
+    assert result["verifier_passed"] is False
+    assert "Factual Grounding Violation" in result["verifier_critique"] or "CGPA" in result["verifier_critique"]
+
+
+
 

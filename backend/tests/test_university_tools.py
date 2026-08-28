@@ -95,3 +95,41 @@ async def test_search_universities_tool_contradiction_probe():
         assert item["min_cgpa"] == 9.0
         assert item["eligibility_status"] == "ineligible"
         assert item["eligible"] is False
+
+
+@pytest.mark.asyncio
+async def test_non_usd_tuition_sets_avg_tuition_usd_none():
+    """
+    Feed '15000 EUR per semester' input, assert resulting university dict has
+    avg_tuition_usd_per_year=None and financial_fact.currency='EUR', financial_fact.period='semester'.
+    """
+    from app.schemas.financial import extract_financial_fact_from_text
+
+    input_text = "Tuition is 15000 EUR per semester for international students."
+    fin_fact = extract_financial_fact_from_text(input_text)
+    assert fin_fact is not None
+    assert fin_fact.currency == "EUR"
+    assert fin_fact.period == "semester"
+    assert fin_fact.amount == 15000.0
+
+    mock_tavily_resp = {
+        "status": "success",
+        "results": [
+            {
+                "title": "Euro Tech University",
+                "content": "Tuition is 15000 EUR per semester for international students.",
+                "url": "https://www.eurotech.edu",
+            }
+        ],
+    }
+
+    with patch("tools.tavily_tools.search_tavily_web", new_callable=AsyncMock, return_value=mock_tavily_resp):
+        res = await search_universities_tool(country="Germany", max_tuition_usd=20000)
+        assert len(res) == 1
+        item = res[0]
+        assert item["avg_tuition_usd_per_year"] is None
+        assert item["financial_fact"] is not None
+        assert item["financial_fact"]["currency"] == "EUR"
+        assert item["financial_fact"]["period"] == "semester"
+        assert item["financial_fact"]["amount"] == 15000.0
+

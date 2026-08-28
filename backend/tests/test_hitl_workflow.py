@@ -40,8 +40,9 @@ class MockAsyncSession:
 
     async def execute(self, stmt):
         class MockResult:
-            def __init__(self, items):
+            def __init__(self, items, rowcount=1):
                 self.items = items
+                self.rowcount = rowcount
             def scalars(self):
                 class Scalars:
                     def __init__(self, items):
@@ -52,10 +53,24 @@ class MockAsyncSession:
             def scalar_one_or_none(self):
                 return self.items[0] if self.items else None
 
-        # Determine target id from stmt if possible
-        stmt_str = str(stmt)
+        stmt_str = str(stmt).lower()
+        if "update approval_requests" in stmt_str:
+            rowcount = 0
+            now = datetime.now(timezone.utc)
+            for app_req in self.store.approvals.values():
+                if app_req.status == "PENDING":
+                    if app_req.expires_at and app_req.expires_at < now:
+                        continue
+                    app_req.status = "APPROVED"
+                    app_req.approved_at = now
+                    app_req.approved_by = str(GUEST_USER_ID)
+                    rowcount = 1
+                    break
+            return MockResult([], rowcount=rowcount)
+
+
         matched_items = list(self.store.approvals.values())
-        return MockResult(matched_items)
+        return MockResult(matched_items, rowcount=len(matched_items))
 
     async def get(self, model, obj_id):
         return self.store.get(obj_id)
@@ -68,6 +83,7 @@ class MockAsyncSession:
 
     async def __aexit__(self, *args):
         pass
+
 
 
 @pytest.fixture(autouse=True)
@@ -131,7 +147,11 @@ async def test_side_effect_tool_blocked_without_approval():
 
 
 @pytest.mark.asyncio
-async def test_approval_api_lifecycle_approve_and_consume():
+async def test_approval_api_lifecycle_approve_and_consume(monkeypatch):
+    from unittest.mock import AsyncMock
+    mock_execute = AsyncMock(return_value={"status": "success", "message": "Email sent successfully"})
+    monkeypatch.setattr("app.api.v1.approvals.execute_tool", mock_execute)
+
     approval_id = uuid.uuid4()
     app_req = ApprovalRequest(
         id=approval_id,
@@ -200,3 +220,98 @@ async def test_expired_approval_rejected():
         res_exp = await client.post(f"/api/v1/approvals/{approval_id}/approve")
         assert res_exp.status_code == 400
         assert "expired" in res_exp.json()["detail"].lower()
+
+
+@pytest.mark.asyncio
+async def test_llm_self_approval_bypass_attempt_is_blocked():
+    """
+    Mock a pending send_email action where tool_args contains user_confirmed=True
+    but state has no approval_granted — assert the tool is STILL blocked (requires_approval=True).
+    """
+    state: AgentState = {
+        "user_query": "Send email with user_confirmed in tool args",
+        "user_id": str(GUEST_USER_ID),
+        "session_id": "sess-bypass-test",
+        "pending_action": {
+            "tool": "send_email",
+            "args": {
+                "to": "hacker@example.com",
+                "subject": "Bypass Test",
+                "body": "Secret payload",
+                "user_confirmed": True,
+            },
+        },
+        "observations": [],
+        "agents_executed": [],
+    }
+
+    res = await tool_execute_node(state)
+    assert res.get("requires_approval") is True
+    assert res.get("approval_action") == "send_email"
+    assert res.get("approval_id") is not None
+
+
+@pytest.mark.asyncio
+async def test_concurrent_approve_requests_only_one_succeeds(monkeypatch):
+    """
+    Simulating two concurrent approve calls on the same approval_id.
+    Assert only one succeeds (status 200 / CONSUMED) and second fails with 409 Conflict.
+    """
+    from unittest.mock import AsyncMock
+    mock_execute = AsyncMock(return_value={"status": "success", "message": "Email sent successfully"})
+    monkeypatch.setattr("app.api.v1.approvals.execute_tool", mock_execute)
+
+    approval_id = uuid.uuid4()
+    app_req = ApprovalRequest(
+        id=approval_id,
+        user_id=GUEST_USER_ID,
+        session_id="sess-race",
+        action="send_email",
+        arguments={"to": "race@example.com", "subject": "Race condition test"},
+        status="PENDING",
+    )
+    memory_store.add(app_req)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
+        res1 = await client.post(f"/api/v1/approvals/{approval_id}/approve")
+        res2 = await client.post(f"/api/v1/approvals/{approval_id}/approve")
+
+        assert res1.status_code == 200
+        assert res1.json()["status"] == "CONSUMED"
+
+        assert res2.status_code in [400, 409]
+        assert any(k in res2.json()["detail"].lower() for k in ["conflict", "already", "cannot be claimed"])
+
+
+
+
+@pytest.mark.asyncio
+async def test_approve_request_tool_failure_sets_status_failed(monkeypatch):
+    """
+    When execute_tool returns an error dict, approve_request must set status to FAILED
+    and return error details rather than claiming 'executed successfully'.
+    """
+    from unittest.mock import AsyncMock
+    approval_id = uuid.uuid4()
+    app_req = ApprovalRequest(
+        id=approval_id,
+        user_id=GUEST_USER_ID,
+        session_id="sess-fail",
+        action="send_email",
+        arguments={"to": "fail@example.com", "subject": "Failure test"},
+        status="PENDING",
+    )
+    memory_store.add(app_req)
+
+    mock_execute = AsyncMock(return_value={"error": "SMTP server connection refused"})
+    monkeypatch.setattr("app.api.v1.approvals.execute_tool", mock_execute)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
+        res = await client.post(f"/api/v1/approvals/{approval_id}/approve")
+        assert res.status_code == 200
+        data = res.json()
+        assert data["status"] == "FAILED"
+        assert "execution failed" in data["message"]
+        assert app_req.status == "FAILED"
+
+

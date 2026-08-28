@@ -185,8 +185,9 @@ async def search_universities_tool(
             
             # Extract structured fields ONLY from authoritative source text
             fin_fact = extract_financial_fact_from_text(full_text, source_url=r.get("url"))
-            est_tuition = fin_fact.amount if (fin_fact and fin_fact.currency == "USD" and fin_fact.period in ["year", "academic year"]) else extract_tuition_from_text(full_text)
+            est_tuition = fin_fact.amount if (fin_fact and fin_fact.currency == "USD" and fin_fact.period in ["year", "academic year"]) else None
             est_min_cgpa = extract_min_cgpa_from_text(full_text)
+
 
             # Strict 3-state eligibility computation
             elig = compute_university_eligibility(

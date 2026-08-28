@@ -154,8 +154,8 @@ def _verify_entity_linked_claims(
             "tuition_period": matching_evidence.get("tuition_period", "year"),
         }
 
-        # Check tuition claims extracted from candidate message for this uni
-        sentences = [s for s in re.split(r'[\.\n]', candidate_message) if uni_name.lower() in s.lower() or 'tuition' in s.lower()]
+        # Check tuition claims extracted strictly from sentences/blocks referencing this uni
+        sentences = [s for s in re.split(r'[\.\n]', candidate_message) if uni_name.lower() in s.lower()]
         for sentence in sentences:
             dollar_matches = re.findall(r'\$(\d{1,3}(?:,\d{3})+|\d+)', sentence)
             for d_str in dollar_matches:
@@ -176,22 +176,34 @@ def _verify_entity_linked_claims(
                                 f"'{uni_name}', but tool observation states ${obs_tuition:,.0f}."
                             )
 
-
-        # Check min_cgpa claim for this uni
-        cgpa_val = uni.get("min_cgpa")
-        if cgpa_val:
-            claim = Claim(
-                entity=uni_name,
-                field="min_cgpa",
-                value=cgpa_val,
-            )
-            res = verify_entity_claim(claim, effective_evidence)
-            if res.status == "contradicted":
-                violations.append(f"Entity Claim Violation: {res.reason}")
-
-
+        # Check min_cgpa claims extracted strictly from sentences/blocks referencing this uni
+        cgpa_patterns = [
+            r'(?:minimum|min|req|required)?\s*(?:cgpa|gpa)\s*(?:of|is|:|=)?\s*([\d]+\.?[\d]*)',
+            r'(?:requires|requiring)\s*(?:a\s+minimum|a\s+min)?\s*(?:cgpa|gpa)\s*(?:of|is|:|=)?\s*([\d]+\.?[\d]*)',
+        ]
+        for sentence in sentences:
+            for pattern in cgpa_patterns:
+                cgpa_matches = re.findall(pattern, sentence, re.IGNORECASE)
+                for c_str in cgpa_matches:
+                    try:
+                        claimed_cgpa = float(c_str)
+                        if 0.0 <= claimed_cgpa <= 10.0:
+                            claim = Claim(
+                                entity=uni_name,
+                                field="min_cgpa",
+                                value=claimed_cgpa,
+                            )
+                            res = verify_entity_claim(claim, effective_evidence)
+                            if res.status == "contradicted" and obs_cgpa and abs(claimed_cgpa - obs_cgpa) > 0.1:
+                                violations.append(
+                                    f"Factual Grounding Violation: Response claims minimum CGPA of {claimed_cgpa} for "
+                                    f"'{uni_name}', but tool observation states {obs_cgpa}."
+                                )
+                    except ValueError:
+                        pass
 
     return violations
+
 
 
 async def verifier_node(state: AgentState) -> AgentState:

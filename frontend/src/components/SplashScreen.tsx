@@ -9,7 +9,7 @@ interface SplashScreenProps {
 
 const LOADING_STEPS = [
   { text: 'Initializing EduPilot AI Multi-Agent Core Engine...', icon: Sparkles },
-  { text: 'Loading 10,211+ Global Public & Private Universities...', icon: Globe },
+  { text: 'Loading universities, scholarships and your profile...', icon: Globe },
   { text: 'Syncing UGC & International Scholarship Registries...', icon: Compass },
   { text: 'Preparing Personalized AI Study Abroad Dashboard...', icon: ShieldCheck },
 ]
@@ -159,7 +159,7 @@ export default function SplashScreen({ onComplete, durationSeconds = 3 }: Splash
           </div>
 
           <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1">
-            <span>10,211+ Universities Seeded</span>
+            <span>Demo data - verify fees on official university pages</span>
             <span>202 Countries</span>
             <span>LangGraph 0.2 Engine</span>
           </div>

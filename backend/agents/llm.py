@@ -35,8 +35,12 @@ async def ainvoke_llm(prompt: str, fast: bool = False, use_search: bool = False)
         if res and not res.startswith("[LLM unavailable"):
             return res, tokens
 
-    # 3. Fallback to local Ollama
-    return await _invoke_ollama(prompt, fast=fast)
+    # 3. Fallback to local Ollama (dev only: on Render there is no localhost
+    # Ollama, so trying it just adds latency and a confusing error).
+    if settings.app_env != "production":
+        return await _invoke_ollama(prompt, fast=fast)
+    logger.warning("No LLM provider available (Gemini/Groq unconfigured or failing)")
+    return "[LLM unavailable: no provider configured]", 0
 
 
 async def _invoke_gemini(prompt: str, use_search: bool = False) -> Tuple[str, int]:
@@ -65,7 +69,7 @@ async def _invoke_gemini(prompt: str, use_search: bool = False) -> Tuple[str, in
         )
         return response.text or ""
 
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
 
     for attempt in range(2):
         try:
@@ -137,7 +141,7 @@ async def _invoke_ollama(prompt: str, fast: bool = False) -> Tuple[str, int]:
         return text, tokens
     except Exception as e:
         logger.warning(f"Ollama execution failed: {e}")
-        return f"[LLM unavailable: {str(e)}]", 0
+        return "[LLM unavailable]", 0
 
 
 def extract_json_from_response(text: str) -> Dict[str, Any]:

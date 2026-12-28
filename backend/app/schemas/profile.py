@@ -3,33 +3,33 @@
 import uuid
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, field_serializer, field_validator
+from pydantic import BaseModel, Field, field_serializer, field_validator
 
 
 class ProfileCreateRequest(BaseModel):
     profile_type: Optional[str] = "undergraduate"  # "undergraduate" or "postgraduate"
-    class_12_percentage: Optional[float] = None
+    class_12_percentage: Optional[float] = Field(None, ge=0, le=100)
     class_12_stream: Optional[str] = None
-    class_10_percentage: Optional[float] = None
-    cgpa: Optional[float] = None
+    class_10_percentage: Optional[float] = Field(None, ge=0, le=100)
+    cgpa: Optional[float] = Field(None, ge=0, le=10)
     cgpa_scale: Optional[float] = 10.0
     backlogs: Optional[int] = 0
     degree: Optional[str] = None
     specialization: Optional[str] = None
     graduation_year: Optional[int] = None
     university_name: Optional[str] = None
-    ielts_score: Optional[float] = None
-    toefl_score: Optional[int] = None
+    ielts_score: Optional[float] = Field(None, ge=0, le=9)
+    toefl_score: Optional[int] = Field(None, ge=0, le=120)
     pte_score: Optional[int] = None
-    sat_score: Optional[int] = None
-    act_score: Optional[int] = None
-    gre_score: Optional[int] = None
-    gmat_score: Optional[int] = None
-    preferred_countries: Optional[List[str]] = []
+    sat_score: Optional[int] = Field(None, ge=0, le=1600)
+    act_score: Optional[int] = Field(None, ge=0, le=36)
+    gre_score: Optional[int] = Field(None, ge=0, le=340)
+    gmat_score: Optional[int] = Field(None, ge=0, le=805)
+    preferred_countries: Optional[List[str]] = Field(default_factory=list, max_length=20)
     course_interest: Optional[str] = None
     career_goal: Optional[str] = None
     target_intake: Optional[str] = None
-    total_budget_usd: Optional[float] = None
+    total_budget_usd: Optional[float] = Field(None, ge=0, le=10_000_000)
     financial_background: Optional[str] = None
     work_experience_years: Optional[int] = 0
     work_description: Optional[str] = None
@@ -90,6 +90,18 @@ class ProfileResponse(BaseModel):
     work_description: Optional[str] = None
     documents: Dict[str, Any] = {}
     extracted_data: Dict[str, Any] = {}
+
+    @field_validator('documents', mode='before')
+    @classmethod
+    def strip_document_paths(cls, v: Any) -> Any:
+        # Stored documents contain server file paths; never expose them.
+        if isinstance(v, dict):
+            return {
+                k: ({kk: vv for kk, vv in val.items() if kk != 'path'}
+                    if isinstance(val, dict) else val)
+                for k, val in v.items()
+            }
+        return v or {}
 
     # Serialize UUID fields to string automatically
     @field_serializer('id', 'user_id')

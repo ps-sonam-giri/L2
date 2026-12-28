@@ -2,14 +2,14 @@
 
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, field_serializer
+from pydantic import BaseModel, Field, field_serializer
 
 
 class AgentRunRequest(BaseModel):
-    query: str
-    session_id: Optional[str] = None
+    query: str = Field(..., min_length=1, max_length=4000)
+    session_id: Optional[str] = Field(None, max_length=128)
     profile_type: Optional[str] = "undergraduate"
-    agents: Optional[List[str]] = None
+    agents: Optional[List[str]] = Field(None, max_length=10)
 
 
 class AgentRunResponse(BaseModel):
@@ -41,12 +41,12 @@ class AgentLogResponse(BaseModel):
 
 
 class ChatMessage(BaseModel):
-    role: str
-    content: str
+    role: str = Field(..., max_length=20)
+    content: str = Field(..., max_length=4000)
 
 
 class ChatRequest(BaseModel):
-    message: str
-    session_id: Optional[str] = None
+    message: str = Field(..., min_length=1, max_length=4000)
+    session_id: Optional[str] = Field(None, max_length=128)
     profile_type: Optional[str] = "undergraduate"
-    history: List[ChatMessage] = []
+    history: List[ChatMessage] = Field(default_factory=list, max_length=20)

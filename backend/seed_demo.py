@@ -65,7 +65,7 @@ SCHOLARSHIPS = [
 ]
 
 
-async def main() -> None:
+async def main(dispose_engine: bool = True) -> None:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
@@ -73,7 +73,7 @@ async def main() -> None:
         country_ids = {}
         for name, code, tuition, living, psw in COUNTRIES:
             existing = (await db.execute(
-                select(Country).where(Country.code == code))).scalar_one_or_none()
+                select(Country).where(Country.code == code) )).scalars().first()
             if existing:
                 country_ids[code] = existing.id
                 continue
@@ -90,7 +90,7 @@ async def main() -> None:
         added = 0
         for name, short, code, city, rank, tuition, cgpa, ielts in UNIVERSITIES:
             existing = (await db.execute(
-                select(University).where(University.name == name))).scalar_one_or_none()
+                select(University).where(University.name == name) )).scalars().first()
             if existing:
                 continue
             db.add(University(
@@ -110,7 +110,7 @@ async def main() -> None:
 
         for name, provider, stype, amount, desc, countries, cgpa in SCHOLARSHIPS:
             existing = (await db.execute(
-                select(Scholarship).where(Scholarship.name == name))).scalar_one_or_none()
+                select(Scholarship).where(Scholarship.name == name) )).scalars().first()
             if existing:
                 continue
             db.add(Scholarship(
@@ -120,9 +120,10 @@ async def main() -> None:
                 description=f"{name} for international students.",
             ))
         await db.commit()
-        print(f"Seeded: {len(COUNTRIES)} countries, {added} new universities, "
-              f"{len(SCHOLARSHIPS)} scholarships (existing rows skipped).")
-    await engine.dispose()
+        print(f"Seed check complete: {added} new universities added "
+              f"(existing countries/universities/scholarships skipped).")
+    if dispose_engine:
+        await engine.dispose()
 
 
 if __name__ == "__main__":

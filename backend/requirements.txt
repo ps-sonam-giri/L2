@@ -1,8 +1,13 @@
+# EduPilot backend dependencies — pinned for reproducible free-tier deploys.
+# Python 3.12.7 (see runtime.txt / .python-version / render.yaml PYTHON_VERSION).
+# LangGraph/LangChain pins are the known-working combination for this codebase;
+# unpinned ">=" ranges previously let a fresh deploy resolve incompatible majors.
+
 # Web Framework
 fastapi==0.115.6
 uvicorn[standard]==0.30.6
 python-multipart==0.0.9
-starlette>=0.39.0
+starlette==0.41.3
 
 # Database
 sqlalchemy==2.0.35
@@ -11,18 +16,19 @@ alembic==1.13.3
 psycopg2-binary==2.9.9
 aiosqlite==0.20.0  # SQLite fallback for zero-cost demo deploys
 
-# LangGraph & LangChain (updated to support numpy 2.x)
-langgraph>=0.2.28
-langchain>=0.3.7
-langchain-community>=0.3.7
-langchain-ollama>=0.2.0
+# LangGraph & LangChain (known working; do not float)
+langgraph==0.2.28
+langchain==0.3.7
+langchain-core==0.3.28
+langchain-community==0.3.7
+langchain-ollama==0.2.0
 
 # AI / LLM
-ollama>=0.4.0
+ollama==0.4.7  # 0.4.0-0.4.4 conflict with httpx==0.28.1
 google-genai==1.16.0
 
 # MCP Client
-mcp>=1.0.0
+mcp==1.0.0
 
 # Data
 pydantic[email]==2.9.2
@@ -30,13 +36,14 @@ pydantic-settings==2.5.2
 email-validator==2.2.0
 
 # HTTP Client
-httpx>=0.28.1
+httpx==0.28.1
 aiofiles==24.1.0
 
-# Report Generation
+# Report Generation / document parsing
 reportlab==4.2.2
 python-docx==1.1.2
 jinja2==3.1.4
+pypdf==5.1.0
 
 # Email
 google-auth==2.35.0

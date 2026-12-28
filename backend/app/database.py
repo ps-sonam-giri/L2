@@ -13,13 +13,30 @@ from sqlalchemy.orm import DeclarativeBase
 
 from app.config import settings
 
+def _normalize_database_url(url: str) -> str:
+    """Accept plain postgres:// URLs (Neon/Supabase/Render free tiers) and
+    convert them to the asyncpg driver SQLAlchemy async requires."""
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://"):]
+    if url.startswith("postgresql://"):
+        url = "postgresql+asyncpg://" + url[len("postgresql://"):]
+    # asyncpg does not accept libpq-style sslmode query params
+    url = url.replace("?sslmode=require", "?ssl=require").replace(
+        "&sslmode=require", "&ssl=require"
+    )
+    return url
+
+
+DATABASE_URL = _normalize_database_url(settings.database_url)
+_is_sqlite = DATABASE_URL.startswith("sqlite")
+
 # ── Async engine ─────────────────────────────────────────────────────────────
 engine = create_async_engine(
-    settings.database_url,
+    DATABASE_URL,
     echo=settings.debug,
     pool_pre_ping=True,
-    pool_size=10,
-    max_overflow=20,
+    # QueuePool sizing args are invalid for SQLite's SingletonThreadPool
+    **({} if _is_sqlite else {"pool_size": 5, "max_overflow": 10}),
 )
 
 # ── Session factory ──────────────────────────────────────────────────────────

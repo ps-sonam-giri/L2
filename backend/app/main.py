@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api.v1.router import api_router
 from app.config import settings
 from app.core.logging import setup_logging
-from app.database import engine
+from app.database import Base, engine
 from app.models import *  # noqa: F401, F403  – ensure all models are registered
 
 
@@ -25,6 +25,16 @@ async def lifespan(app: FastAPI):
     # Ensure upload and reports dirs exist
     Path(settings.upload_dir).mkdir(parents=True, exist_ok=True)
     Path(settings.reports_dir).mkdir(parents=True, exist_ok=True)
+
+    # Create tables if missing (fresh free-tier Postgres has no migrations run).
+    # Non-fatal: /health must still answer if the DB is briefly unreachable.
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+    except Exception as exc:  # noqa: BLE001
+        import logging
+
+        logging.getLogger(__name__).warning("DB table init failed: %s", exc)
 
     yield
 

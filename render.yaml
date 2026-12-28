@@ -1,8 +1,12 @@
-# EduPilot backend — Render FREE tier blueprint.
-# Frontend deploys separately on Vercel (vercel.json at repo root) or Netlify.
-# Database: use a free Postgres (Neon / Supabase) and paste its connection
-# string as DATABASE_URL below (plain postgresql:// URLs are auto-converted
-# to asyncpg in backend/app/database.py).
+# EduPilot backend - Render FREE tier blueprint.
+# Live: frontend https://ps-sonam-giri.github.io/edupilot/ (GitHub Pages)
+#       backend  https://edupilot-api-465c.onrender.com (this service)
+# Database: Render free Postgres (DATABASE_URL set in the dashboard).
+# WARNING: free Render Postgres expires 27 Jan 2027 - migrate to another
+# free Postgres (e.g. Neon) and update DATABASE_URL before then, or all
+# profiles/reports/sessions are lost. The free web service also sleeps when
+# idle (~30s cold start on the first request).
+# Secrets (GEMINI_API_KEY etc.) live ONLY in Render env vars - never commit.
 services:
   - type: web
     name: edupilot-api
@@ -23,15 +27,17 @@ services:
         generateValue: true
       # Set these in the Render dashboard (free-tier keys):
       - key: DATABASE_URL
-        sync: false # Neon/Supabase free Postgres connection string
+        sync: false # Render free Postgres (expires 27 Jan 2027) or Neon
       - key: GEMINI_API_KEY
-        sync: false # Google AI Studio free tier (primary LLM)
+        sync: false # Google AI Studio free tier (primary LLM) — dashboard only
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
       - key: GROQ_API_KEY
         sync: false # Groq free tier (fallback LLM)
       - key: TAVILY_API_KEY
         sync: false # Tavily free tier (live web search; optional)
       - key: ALLOWED_ORIGINS
-        sync: false # e.g. https://edupilot.vercel.app,http://localhost:3000
+        value: https://ps-sonam-giri.github.io,http://localhost:3000,http://localhost:5173
       # Optional, only for report emailing:
       - key: SMTP_USERNAME
         sync: false

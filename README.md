@@ -1,8 +1,55 @@
 # EduPilot AI – Multi-Agent Study Abroad Copilot
 
-**EduPilot AI** is an end-to-end, production-grade **Multi-Agent AI Platform & Copilot** engineered to guide Indian students through every step of their study abroad journey.
+**EduPilot AI** is an end-to-end **Multi-Agent AI Platform & Copilot** engineered to guide Indian students through every step of their study abroad journey.
 
 Powered by **LangGraph stateful agent orchestration**, **custom Model Context Protocol (MCP) servers**, **PostgreSQL**, **FastAPI**, **React 18**, and **AI Document Extraction Engine**, EduPilot AI transforms study abroad planning from overwhelming research into an automated, transparent, and personalized experience.
+
+---
+
+## 🌐 Live Demo & Deployment (free tiers)
+
+| Piece | Live URL | Host |
+| :--- | :--- | :--- |
+| Frontend | https://ps-sonam-giri.github.io/edupilot/ | GitHub Pages (static build, HashRouter, relative `base: './'`) |
+| Backend API | https://edupilot-api-465c.onrender.com (`/health`, `/health/ready`) | Render free web service, Python 3.12.7 |
+| Database | Render free Postgres | **Expires 27 Jan 2027** — migrate before then (below) |
+| LLM | `gemini-3.5-flash-lite` via `GEMINI_MODEL` | Google AI Studio free tier |
+
+**Known free-tier limits:** the backend sleeps when idle, so the first request
+after a quiet period takes ~30s (cold start); uploaded documents and generated
+PDFs live on ephemeral disk and can disappear on restart/redeploy (PDFs are
+regenerated on download); there is **no login yet** — every visitor shares one
+guest profile, chat sessions and reports, so do not enter private data.
+
+### Backend (Render)
+1. Create a free Postgres, then a free Web Service from this repo with
+   root directory `backend`, build `pip install -r requirements.txt`,
+   start `uvicorn app.main:app --host 0.0.0.0 --port $PORT`,
+   health check path `/health` (or apply `render.yaml` as a Blueprint).
+2. Set env vars in the Render dashboard (**secrets only there, never in git**):
+   `DATABASE_URL`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.5-flash-lite`,
+   `PYTHON_VERSION=3.12.7`, `APP_ENV=production`, `DEBUG=false`,
+   `ALLOWED_ORIGINS=https://ps-sonam-giri.github.io`.
+   Optional: `GROQ_API_KEY`, `TAVILY_API_KEY`, `SMTP_USERNAME`/`SMTP_PASSWORD`.
+3. On startup the app creates tables if missing and runs the idempotent demo
+   seed (`backend/seed_demo.py`): existing rows are skipped, so restarts and
+   redeploys do not duplicate the 11 countries / 22 universities / 5 scholarships.
+
+### Frontend (GitHub Pages)
+```bash
+cd frontend
+npm ci
+VITE_API_URL=https://edupilot-api-465c.onrender.com/api/v1 npm run build
+# publish frontend/dist to the gh-pages branch / Pages source
+```
+If `VITE_API_URL` is unset in a production build, the client falls back to the
+deployed Render backend (localhost is only used when the page itself is local).
+
+### Before 27 Jan 2027 (database expiry)
+Create a free Postgres elsewhere (e.g. Neon), copy data if needed, set the new
+`DATABASE_URL` in Render, redeploy, and verify `/health/ready` plus
+`/api/v1/universities?limit=1`. The demo seed repopulates reference data on an
+empty database, but guest profiles/reports/sessions only exist in the old DB.
 
 ---
 
@@ -32,7 +79,7 @@ Powered by **LangGraph stateful agent orchestration**, **custom Model Context Pr
                │                                                                                  │
                ▼                                                                                  ▼
  ┌───────────────────────────┐                                                      ┌───────────────────────────┐
- │  LLM Engine (Gemini 1.5   │                                                      │    PostgreSQL Database    │
+ │  LLM Engine (Gemini 3.5   │                                                      │    PostgreSQL Database    │
  │  Flash / Groq / Qwen2.5)  │                                                      │   Profiles, Universities, │
  └───────────────────────────┘                                                      │    Scholarships, Reports  │
                                                                                     └───────────────────────────┘
@@ -115,7 +162,7 @@ EduPilot AI leverages two standalone MCP Servers built using the official `mcp` 
 | **State Management** | React Query, Zustand | Async state and query caching |
 | **Backend API** | FastAPI (Python 3.12) | High-performance async REST framework |
 | **Agent Framework** | LangGraph 0.2 | Stateful multi-agent graph DAG |
-| **LLM Provider** | Gemini 1.5 Flash / Groq / Qwen2.5 | Multi-model LLM engine |
+| **LLM Provider** | Gemini 3.5 Flash Lite / Groq / Qwen2.5 | Multi-model LLM engine |
 | **Database** | PostgreSQL 18 | Relational database for unis & profiles |
 | **Protocol** | Model Context Protocol (MCP) | Modular microservice tool servers |
 | **PDF Generation** | ReportLab | Executive PDF generation |

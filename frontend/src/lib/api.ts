@@ -13,9 +13,17 @@ import axios from 'axios'
  * token is ever stored in localStorage under `edupilot_token`, it is attached
  * automatically.
  */
+const isLocalHost =
+  typeof window !== 'undefined' &&
+  ['localhost', '127.0.0.1'].includes(window.location.hostname)
+
 const baseURL =
   (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ||
-  'http://localhost:8000/api/v1'
+  // A production build without VITE_API_URL must not silently call the
+  // visitor's own localhost; fall back to the deployed free-tier backend.
+  (isLocalHost
+    ? 'http://localhost:8000/api/v1'
+    : 'https://edupilot-api-465c.onrender.com/api/v1')
 
 export const api = axios.create({
   baseURL,
@@ -168,10 +176,8 @@ export const approvalApi = {
 }
 
 // ── Auth ────────────────────────────────────────────────────────────────────
-// NOTE: backend/app/api/v1/auth.py defines GET /auth/me, but the auth router
-// is NOT included in backend/app/api/v1/router.py and the app runs as a shared
-// guest user. There are no login/register endpoints. This is kept only so the
-// client surface is complete if auth is re-enabled.
+// GET /auth/me returns the shared guest user. There are no login/register
+// endpoints yet: every visitor shares one demo profile/reports/sessions.
 export const authApi = {
   me: () => api.get('/auth/me'),
 }

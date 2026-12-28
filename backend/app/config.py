@@ -21,7 +21,8 @@ class Settings(BaseSettings):
     app_env: str = "development"
     app_host: str = "0.0.0.0"
     app_port: int = 8000
-    debug: bool = True
+    # Secure default: docs/debug off unless DEBUG=true is set explicitly (local dev).
+    debug: bool = False
 
     # ── Security ─────────────────────────────────────────────────────────────
     secret_key: str = "change-me-in-production-use-a-long-random-string"
@@ -35,7 +36,7 @@ class Settings(BaseSettings):
 
     # ── Gemini ───────────────────────────────────────────────────────────────
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-1.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
 
     # ── Groq (Fallback 1) ───────────────────────────────────────────────────
     groq_api_key: str = ""
@@ -80,7 +81,9 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins(self) -> List[str]:
-        return [o.strip() for o in self.allowed_origins.split(",")]
+        # Normalise, drop blanks and never allow "*" (credentials are enabled).
+        origins = [o.strip().rstrip("/") for o in self.allowed_origins.split(",")]
+        return [o for o in origins if o and o != "*"]
 
 
 @lru_cache

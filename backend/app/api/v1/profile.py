@@ -19,6 +19,19 @@ from app.schemas.profile import ProfileCreateRequest, ProfileResponse, ProfileUp
 
 router = APIRouter(prefix="/profile", tags=["Student Profile"])
 
+PROFILE_TYPES = {"undergraduate", "postgraduate"}
+# Matches the frontend file picker (accept=".pdf,.docx,.doc,.txt").
+ALLOWED_UPLOAD_EXTS = {".pdf", ".docx", ".doc", ".txt"}
+
+
+def _validate_profile_type(profile_type: str) -> str:
+    if profile_type not in PROFILE_TYPES:
+        raise HTTPException(
+            status_code=422,
+            detail="profile_type must be 'undergraduate' or 'postgraduate'",
+        )
+    return profile_type
+
 
 @router.post("", response_model=ProfileResponse, status_code=status.HTTP_201_CREATED)
 async def create_profile(
@@ -26,7 +39,7 @@ async def create_profile(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
-    target_type = payload.profile_type or "undergraduate"
+    target_type = _validate_profile_type(payload.profile_type or "undergraduate")
     data_dict = payload.model_dump()
     data_dict.pop("id", None)
     data_dict.pop("user_id", None)
@@ -67,6 +80,7 @@ async def get_profile(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
+    _validate_profile_type(profile_type)
     result = await db.execute(
         select(StudentProfile).where(
             StudentProfile.user_id == current_user.id,
@@ -97,7 +111,7 @@ async def update_profile(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
-    target_type = payload.profile_type or "undergraduate"
+    target_type = _validate_profile_type(payload.profile_type or "undergraduate")
     data_dict = payload.model_dump(exclude_unset=True)
     data_dict.pop("id", None)
     data_dict.pop("user_id", None)
@@ -142,17 +156,41 @@ async def upload_document(
 ):
     allowed_types = {"resume", "marksheet", "class_12_marksheet", "class_10_marksheet", "sat_scorecard", "act_scorecard", "ielts", "toefl", "pte", "sop", "lor", "other"}
     if doc_type not in allowed_types:
-        raise HTTPException(status_code=400, detail=f"doc_type must be one of {allowed_types}")
+        raise HTTPException(status_code=400, detail=f"doc_type must be one of {sorted(allowed_types)}")
+    # profile_type becomes a path segment: allowlist it (path-traversal guard).
+    _validate_profile_type(profile_type)
 
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in ALLOWED_UPLOAD_EXTS:
+        raise HTTPException(
+            status_code=415,
+            detail=f"Unsupported file type. Allowed: {', '.join(sorted(ALLOWED_UPLOAD_EXTS))}",
+        )
+
+    # Stream with a hard cap instead of reading an unbounded upload into RAM.
     max_bytes = settings.max_file_size_mb * 1024 * 1024
-    content = await file.read()
-    if len(content) > max_bytes:
-        raise HTTPException(status_code=413, detail=f"File too large. Max {settings.max_file_size_mb}MB")
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(1024 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(status_code=413, detail=f"File too large. Max {settings.max_file_size_mb}MB")
+        chunks.append(chunk)
+    content = b"".join(chunks)
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty")
+    # Cheap magic-byte check so a renamed executable/HTML file is rejected.
+    if ext == ".pdf" and not content.startswith(b"%PDF"):
+        raise HTTPException(status_code=415, detail="File does not look like a PDF")
+    if ext == ".docx" and not content.startswith(b"PK\x03\x04"):
+        raise HTTPException(status_code=415, detail="File does not look like a DOCX")
 
     upload_dir = Path(settings.upload_dir) / str(current_user.id) / profile_type
     upload_dir.mkdir(parents=True, exist_ok=True)
 
-    ext = Path(file.filename).suffix if file.filename else ".bin"
     filename = f"{doc_type}_{uuid.uuid4().hex[:8]}{ext}"
     file_path = upload_dir / filename
 
@@ -171,7 +209,7 @@ async def upload_document(
     )
     profile = result.scalar_one_or_none()
     if profile:
-        docs = dict(profile.documents)
+        docs = dict(profile.documents or {})
         docs[doc_type] = {
             "path": str(file_path),
             "verified": verification["is_verified"],
@@ -200,7 +238,6 @@ async def upload_document(
         "doc_type": doc_type,
         "profile_type": profile_type,
         "filename": filename,
-        "path": str(file_path),
         "size_bytes": len(content),
         "verification": verification,
     }
@@ -213,6 +250,7 @@ async def delete_profile(
     current_user: User = Depends(get_current_active_user),
 ):
     """Delete current user's specified student profile."""
+    _validate_profile_type(profile_type)
     result = await db.execute(
         select(StudentProfile).where(
             StudentProfile.user_id == current_user.id,

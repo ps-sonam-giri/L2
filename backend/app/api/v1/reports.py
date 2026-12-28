@@ -2,6 +2,8 @@
 Report generation endpoints and email dispatch.
 """
 
+import logging
+import os
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -154,7 +156,7 @@ async def list_reports(
 
 @router.get("/{report_id}/download")
 async def download_report(
-    report_id: str,
+    report_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
@@ -181,7 +183,7 @@ async def download_report(
     return FileResponse(
         path=report.pdf_path,
         media_type="application/pdf",
-        filename=f"edupilot_report_{report_id[:8]}.pdf",
+        filename=f"edupilot_report_{str(report_id)[:8]}.pdf",
     )
 
 
@@ -204,7 +206,7 @@ async def send_report_email_endpoint(
 
     client = GmailMCPClient()
     success = await client.send_report_email(
-        report_id=payload.report_id,
+        report_id=str(payload.report_id),
         recipient=str(payload.recipient),
         user_name=current_user.full_name,
         subject=payload.subject,
@@ -221,13 +223,13 @@ async def send_report_email_endpoint(
     else:
         raise HTTPException(
             status_code=400,
-            detail="Email delivery failed. Please configure SMTP_USERNAME and SMTP_PASSWORD (Gmail App Password) in backend/.env file."
+            detail="Email delivery is not configured on this deployment. Download the PDF instead."
         )
 
 
 @router.delete("/{report_id}", status_code=200)
 async def delete_report(
-    report_id: str,
+    report_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
@@ -244,8 +246,7 @@ async def delete_report(
         try:
             os.remove(report.pdf_path)
         except Exception as e:
-            import logging
-            logging.getLogger(__name__).warning(f"Failed to remove report PDF at {report.pdf_path}: {e}")
+            logging.getLogger(__name__).warning("Failed to remove report PDF: %s", e)
 
     await db.delete(report)
     await db.commit()

@@ -2,6 +2,7 @@
 University & scholarship query endpoints – no authentication required.
 """
 
+import uuid
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -14,7 +15,7 @@ from app.models.country import Country
 from app.models.scholarship import Scholarship
 from app.models.university import University
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from agents.llm import ainvoke_llm, extract_json_from_response
 from tools.tavily_tools import search_tavily_web
 
@@ -22,9 +23,9 @@ router = APIRouter(prefix="/universities", tags=["Universities & Scholarships"])
 
 
 class LiveTuitionRequest(BaseModel):
-    university_name: str
-    course_name: str
-    country: Optional[str] = None
+    university_name: str = Field(..., min_length=1, max_length=200)
+    course_name: str = Field(..., min_length=1, max_length=200)
+    country: Optional[str] = Field(None, max_length=100)
 
 
 @router.post("/live-tuition")
@@ -76,12 +77,14 @@ Respond ONLY with valid JSON:
     except Exception:
         pass
 
+    # Do not invent a fee: say so, and let the UI keep its own base estimate.
     return {
-        "tuition_usd_per_year": 15000,
-        "living_cost_usd_per_month": 1200,
+        "tuition_usd_per_year": None,
+        "living_cost_usd_per_month": None,
         "source_url": source_url or "",
-        "verified_by": "Estimated Web Search",
-        "notes": f"Estimated current tuition for {req.course_name} at {req.university_name}.",
+        "verified_by": "unverified",
+        "notes": "Could not verify current tuition from web sources. "
+                 "Check the university's official fees page.",
     }
 
 
@@ -180,12 +183,12 @@ UNIVERSITY_MEDIA_BACKEND = {
 
 @router.get("")
 async def list_universities(
-    country: Optional[str] = Query(None),
-    search: Optional[str] = Query(None),
-    max_tuition: Optional[float] = Query(None),
-    institution_type: Optional[str] = Query(None),
+    country: Optional[str] = Query(None, max_length=100),
+    search: Optional[str] = Query(None, max_length=200),
+    max_tuition: Optional[float] = Query(None, ge=0),
+    institution_type: Optional[str] = Query(None, max_length=50),
     live: bool = Query(False),
-    limit: int = Query(200, le=500),
+    limit: int = Query(200, ge=1, le=500),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -199,19 +202,26 @@ async def list_universities(
             .outerjoin(University.country)
             .where(University.is_active == True)
         )
+        def like(term: str) -> str:
+            # Escape LIKE wildcards so %/_ in user input match literally.
+            escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            return f"%{escaped}%"
+
         if country and country != "All":
-            query = query.where(Country.name.ilike(f"%{country}%"))
+            query = query.where(Country.name.ilike(like(country), escape="\\"))
         if search:
             query = query.where(
                 or_(
-                    University.name.ilike(f"%{search}%"),
-                    University.short_name.ilike(f"%{search}%"),
-                    University.location_city.ilike(f"%{search}%"),
-                    Country.name.ilike(f"%{search}%")
+                    University.name.ilike(like(search), escape="\\"),
+                    University.short_name.ilike(like(search), escape="\\"),
+                    University.location_city.ilike(like(search), escape="\\"),
+                    Country.name.ilike(like(search), escape="\\"),
                 )
             )
         if institution_type and institution_type != "All":
-            query = query.where(University.institution_type.ilike(f"%{institution_type}%"))
+            query = query.where(
+                University.institution_type.ilike(like(institution_type), escape="\\")
+            )
 
         if max_tuition:
             query = query.where(University.avg_tuition_usd_per_year <= max_tuition)
@@ -252,9 +262,12 @@ async def list_universities(
                     "country_flag": media["flag"] or get_country_flag(c_name),
                     "offered_scholarships": media["offered"],
                     "accepted_scholarships": media["accepted"],
-                    "source": "EduPilot Database & Verified Engine",
+                    "source": "EduPilot demo database (verify fees on the university website)",
                 })
             return res
+        # Honest empty result; only spend Tavily quota when live search was
+        # explicitly requested by the UI toggle.
+        return []
 
     # Live Web Search / Dynamic Fallback for Any Worldwide University & Country
     from tools.tavily_tools import search_tavily_web
@@ -276,82 +289,30 @@ async def list_universities(
                 "short_name": title[:18],
                 "country": country if country and country != "All" else "Worldwide",
                 "location_city": "Global Campus",
-                "qs_world_rank": i * 15 + 5,
-                "acceptance_rate": 25,
-                "avg_tuition_usd_per_year": 12000 if (country != "Germany" and country != "Saudi Arabia") else 0,
-                "min_cgpa": 7.0,
-                "min_ielts": 6.5,
-                "programs": [{"name": "MSc Computer Science / Data Science", "duration_years": 2, "tuition_usd": 12000}],
-                "intake_months": ["September", "January"],
-                "has_scholarships": True,
-                "graduate_employment_rate": 92,
+                "qs_world_rank": None,
+                "acceptance_rate": None,
+                "avg_tuition_usd_per_year": None,
+                "min_cgpa": None,
+                "min_ielts": None,
+                "programs": [],
+                "intake_months": [],
+                "has_scholarships": False,
+                "graduate_employment_rate": None,
                 "image_url": "https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=800&q=80",
                 "country_flag": get_country_flag(country),
-                "offered_scholarships": ["University Merit Entrance Grant", "Graduate Assistantship"],
-                "accepted_scholarships": ["Government Grant", "Fulbright", "DAAD EPOS"],
-                "source": "Tavily Live Web Engine",
+                "offered_scholarships": [],
+                "accepted_scholarships": [],
+                "source": "Live web result (unverified — check the official university page)",
             })
 
-    # Guaranteed Fallback Generator for any specific world country query
-    if not web_unis and country and country != "All":
-        country_flag = get_country_flag(country)
-        web_unis = [
-            {
-                "id": f"gen_1_{country.lower().replace(' ', '_')}",
-                "name": f"National University of {country}",
-                "short_name": f"Uni {country[:8]}",
-                "country": country,
-                "location_city": f"Capital City, {country}",
-                "qs_world_rank": 120,
-                "acceptance_rate": 35.0,
-                "avg_tuition_usd_per_year": 9500 if country not in ["Germany", "Saudi Arabia", "Brazil"] else 0,
-                "min_cgpa": 7.0,
-                "min_ielts": 6.5,
-                "programs": [
-                    {"name": "MSc Computer Science", "duration_years": 2, "tuition_usd": 9500},
-                    {"name": "MSc Data Analytics & AI", "duration_years": 2, "tuition_usd": 9500}
-                ],
-                "intake_months": ["September", "February"],
-                "has_scholarships": True,
-                "graduate_employment_rate": 90.0,
-                "image_url": "https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=800&q=80",
-                "country_flag": country_flag,
-                "offered_scholarships": [f"{country} National Merit Fellowship", "Graduate Assistantship"],
-                "accepted_scholarships": ["Government International Education Grant", "Erasmus Mundus", "Fulbright"],
-                "source": "EduPilot Worldwide Directory",
-            },
-            {
-                "id": f"gen_2_{country.lower().replace(' ', '_')}",
-                "name": f"{country} Institute of Technology",
-                "short_name": f"{country[:3]} Tech",
-                "country": country,
-                "location_city": f"Tech District, {country}",
-                "qs_world_rank": 185,
-                "acceptance_rate": 40.0,
-                "avg_tuition_usd_per_year": 8000 if country not in ["Germany", "Saudi Arabia", "Brazil"] else 0,
-                "min_cgpa": 6.8,
-                "min_ielts": 6.0,
-                "programs": [
-                    {"name": "MSc Engineering & Innovation", "duration_years": 2, "tuition_usd": 8000},
-                    {"name": "MSc Artificial Intelligence", "duration_years": 2, "tuition_usd": 8000}
-                ],
-                "intake_months": ["September", "January"],
-                "has_scholarships": True,
-                "graduate_employment_rate": 91.0,
-                "image_url": "https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=800&q=80",
-                "country_flag": country_flag,
-                "offered_scholarships": [f"{country} Tech Excellence Grant", "STEM Waiver"],
-                "accepted_scholarships": ["Global Merit Grant", "DAAD EPOS", "NOS India"],
-                "source": "EduPilot Worldwide Directory",
-            }
-        ]
-
+    # No DB or live-web match: return an honest empty list rather than
+    # inventing universities, ranks and fees.
     return web_unis
 
 
 @router.get("/scholarships/list")
 async def list_scholarships(
-    limit: int = Query(20, le=100),
+    limit: int = Query(20, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(
@@ -399,7 +360,7 @@ async def list_countries(db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/{university_id}")
-async def get_university(university_id: str, db: AsyncSession = Depends(get_db)):
+async def get_university(university_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
         select(University)
         .options(selectinload(University.country), selectinload(University.scholarships))

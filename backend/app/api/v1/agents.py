@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 import time
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -90,8 +90,15 @@ async def run_agents(
             user_id=str(current_user.id),
             db=db,
         )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Agent execution failed: {str(e)}")
+    except Exception:
+        # Don't leak internal exception text (paths, provider errors) to clients.
+        import logging
+
+        logging.getLogger(__name__).exception("Agent run failed")
+        raise HTTPException(
+            status_code=502,
+            detail="The AI agents could not complete this request. Please try again.",
+        )
 
     elapsed_ms = (time.time() - start_time) * 1000
 
@@ -137,15 +144,24 @@ async def chat(
         for m in stored_messages[-10:]  # last 10 messages as context
     ]
 
-    agent_result = await run_orchestrator(
-        query=payload.message,
-        session_id=session_id,
-        student_profile=profile,
-        profile_type=target_profile_type,
-        user_id=str(current_user.id),
-        db=db,
-        chat_history=history,
-    )
+    try:
+        agent_result = await run_orchestrator(
+            query=payload.message,
+            session_id=session_id,
+            student_profile=profile,
+            profile_type=target_profile_type,
+            user_id=str(current_user.id),
+            db=db,
+            chat_history=history,
+        )
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception("Chat agent run failed")
+        raise HTTPException(
+            status_code=502,
+            detail="The AI agents could not answer right now. Please try again in a moment.",
+        )
 
     ai_content = agent_result.get("output", {}).get("message", "")
     agents_used = agent_result.get("agents_executed", [])
@@ -163,7 +179,7 @@ async def chat(
         "agents_used": agents_used,
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     })
-    session.messages = messages
+    session.messages = messages[-100:]
 
     # Auto-title session from first user message
     if len(messages) <= 3 and session.title == "New Chat":
@@ -261,7 +277,7 @@ async def delete_session(
 @router.get("/logs", response_model=list[AgentLogResponse])
 async def get_logs(
     session_id: str | None = None,
-    limit: int = 50,
+    limit: int = Query(50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
@@ -293,7 +309,10 @@ async def _get_or_create_session(
     session_id: str, user_id: uuid.UUID, db: AsyncSession
 ) -> ChatSession:
     result = await db.execute(
-        select(ChatSession).where(ChatSession.session_id == session_id)
+        select(ChatSession).where(
+            ChatSession.session_id == session_id,
+            ChatSession.user_id == user_id,
+        )
     )
     session = result.scalar_one_or_none()
     if not session:
@@ -368,5 +387,7 @@ async def _auto_create_report(
                 content=content,
             )
         )
-    except Exception as e:
-        pass  # Non-critical
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception("Auto-report creation failed")

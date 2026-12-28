@@ -1,0 +1,39 @@
+# EduPilot backend — Render FREE tier blueprint.
+# Frontend deploys separately on Vercel (vercel.json at repo root) or Netlify.
+# Database: use a free Postgres (Neon / Supabase) and paste its connection
+# string as DATABASE_URL below (plain postgresql:// URLs are auto-converted
+# to asyncpg in backend/app/database.py).
+services:
+  - type: web
+    name: edupilot-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: SECRET_KEY
+        generateValue: true
+      # Set these in the Render dashboard (free-tier keys):
+      - key: DATABASE_URL
+        sync: false # Neon/Supabase free Postgres connection string
+      - key: GEMINI_API_KEY
+        sync: false # Google AI Studio free tier (primary LLM)
+      - key: GROQ_API_KEY
+        sync: false # Groq free tier (fallback LLM)
+      - key: TAVILY_API_KEY
+        sync: false # Tavily free tier (live web search; optional)
+      - key: ALLOWED_ORIGINS
+        sync: false # e.g. https://edupilot.vercel.app,http://localhost:3000
+      # Optional, only for report emailing:
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false

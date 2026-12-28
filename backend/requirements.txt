@@ -9,6 +9,7 @@ sqlalchemy==2.0.35
 asyncpg==0.29.0
 alembic==1.13.3
 psycopg2-binary==2.9.9
+aiosqlite==0.20.0  # SQLite fallback for zero-cost demo deploys
 
 # LangGraph & LangChain (updated to support numpy 2.x)
 langgraph>=0.2.28

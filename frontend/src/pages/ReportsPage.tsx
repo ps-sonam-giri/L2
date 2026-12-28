@@ -13,10 +13,10 @@ export default function ReportsPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [showEmailHelp, setShowEmailHelp] = useState(false)
 
-  const { data: reports = [], isLoading, refetch } = useQuery({
+  const { data: reports = [], isLoading, isError, refetch } = useQuery({
     queryKey: ['reports'],
     queryFn: () => reportApi.list().then((r: any) => r.data),
-    refetchInterval: 8000,
+    refetchInterval: 30_000,
   })
 
   const handleDeleteReport = async (id: string) => {
@@ -63,7 +63,7 @@ export default function ReportsPage() {
       toast.success(`Email dispatch initiated for ${email}!`)
       qc.invalidateQueries({ queryKey: ['reports'] })
     } catch {
-      toast.error('Email dispatch failed. Please check SMTP settings in backend/.env.')
+      toast.error('Email could not be sent. Download the PDF instead.')
     } finally {
       setSendingEmail(null)
     }
@@ -86,13 +86,13 @@ export default function ReportsPage() {
       <div className="bg-gradient-to-br from-brand-50 to-purple-50 border border-brand-100 rounded-2xl p-5 space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="font-bold text-brand-900 text-sm flex items-center gap-2">
-            <FileText className="w-4 h-4 text-brand-600" /> PDF Reports & Email Dispatch Setup
+            <FileText className="w-4 h-4 text-brand-600" /> PDF Reports
           </h3>
           <button
             onClick={() => setShowEmailHelp(!showEmailHelp)}
             className="text-xs font-semibold text-brand-600 hover:text-brand-800 flex items-center gap-1 bg-white px-3 py-1 rounded-full border border-brand-200"
           >
-            <HelpCircle className="w-3.5 h-3.5" /> {showEmailHelp ? 'Hide Setup Guide' : 'How to receive email directly'}
+            <HelpCircle className="w-3.5 h-3.5" /> {showEmailHelp ? 'Hide' : 'About email delivery'}
           </button>
         </div>
 
@@ -101,26 +101,16 @@ export default function ReportsPage() {
           <li>• Click <strong>"Download PDF"</strong> below to instantly view your full report document anytime.</li>
         </ul>
 
-        {/* Expandable Email Setup Helper */}
         {showEmailHelp && (
           <motion.div
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             className="mt-3 pt-3 border-t border-brand-200/60 text-xs text-gray-700 bg-white/80 backdrop-blur-md p-4 rounded-xl space-y-2 border border-brand-100"
           >
-            <h4 className="font-bold text-gray-900 flex items-center gap-1.5">
-              <KeyRound className="w-4 h-4 text-amber-500" /> Enable Direct Email Delivery to Your Inbox
-            </h4>
-            <p className="text-gray-600">To send reports directly to any Gmail or email inbox, add your Gmail App Password to <code className="bg-gray-100 px-1 py-0.5 rounded text-red-600">backend/.env</code>:</p>
-            <div className="bg-gray-900 text-gray-100 p-3 rounded-lg font-mono text-[11px] space-y-1">
-              <p><span className="text-gray-400"># Open backend/.env and set your Gmail details:</span></p>
-              <p><span className="text-amber-400">SMTP_SERVER</span>=smtp.gmail.com</p>
-              <p><span className="text-amber-400">SMTP_PORT</span>=587</p>
-              <p><span className="text-amber-400">SMTP_USERNAME</span>=your-email@gmail.com</p>
-              <p><span className="text-amber-400">SMTP_PASSWORD</span>=your-16-char-gmail-app-password</p>
-            </div>
-            <p className="text-[11px] text-gray-500">
-              💡 <strong>How to get a Gmail App Password:</strong> Go to your Google Account → Security → 2-Step Verification → App Passwords → Create App Password.
+            <p className="text-gray-600">
+              Enter your email next to a report and choose Send. If email delivery is
+              not enabled on this demo deployment, use Download PDF instead - the
+              report content is identical.
             </p>
           </motion.div>
         )}
@@ -129,6 +119,13 @@ export default function ReportsPage() {
       {isLoading ? (
         <div className="flex items-center justify-center h-40">
           <Loader2 className="w-8 h-8 animate-spin text-brand-500" />
+        </div>
+      ) : isError ? (
+        <div className="text-center py-16 text-gray-400 card">
+          <FileText className="w-12 h-12 mx-auto mb-3 opacity-30" />
+          <p className="font-semibold text-gray-700">Could not load reports</p>
+          <p className="text-xs text-gray-400 mt-1">The free-tier backend may be waking up (about 30 seconds).</p>
+          <button onClick={() => refetch()} className="btn-primary text-sm mt-4">Retry</button>
         </div>
       ) : reports.length === 0 ? (
         <div className="text-center py-16 text-gray-400 card">

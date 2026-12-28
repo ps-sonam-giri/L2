@@ -26,6 +26,18 @@ const SUGGESTIONS = [
   { icon: Zap, text: 'Give me my complete study abroad plan' },
 ]
 
+/** Escape HTML before applying our own markdown formatting.
+ * Chat content is LLM/user-generated and sessions are shared (guest user),
+ * so rendering it raw was a stored-XSS hole for the next visitor. */
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
 /** Render AI response: markdown tables, blockquotes, bullet points, headers */
 function MessageContent({ content }: { content: string }) {
   const lines = content.split('\n')
@@ -62,7 +74,7 @@ function MessageContent({ content }: { content: string }) {
               <tr className="bg-gradient-to-r from-brand-600 via-indigo-600 to-purple-600 text-white">
                 {headers.map((h, j) => (
                   <th key={j} className="px-4 py-2.5 text-left font-semibold tracking-wider text-[11px] uppercase whitespace-nowrap"
-                    dangerouslySetInnerHTML={{ __html: h.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>') }} />
+                    dangerouslySetInnerHTML={{ __html: escapeHtml(h).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>') }} />
                 ))}
               </tr>
             </thead>
@@ -71,7 +83,7 @@ function MessageContent({ content }: { content: string }) {
                 <tr key={ri} className={clsx('transition-colors', ri % 2 === 0 ? 'bg-white hover:bg-brand-50/30' : 'bg-slate-50/50 hover:bg-brand-50/40')}>
                   {row.map((cell, ci) => {
                     // Format status pills & markdown elements
-                    let cellFormatted = cell
+                    let cellFormatted = escapeHtml(cell)
                       .replace(/🟢\s*([^<|]+)/g, '<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">🟢 $1</span>')
                       .replace(/🟡\s*([^<|]+)/g, '<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 shadow-2xs">🟡 $1</span>')
                       .replace(/🔴\s*([^<|]+)/g, '<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 shadow-2xs">🔴 $1</span>')
@@ -95,7 +107,7 @@ function MessageContent({ content }: { content: string }) {
     if (!line.trim()) {
       elements.push(<div key={`empty-${i}`} className="h-2" />)
     } else {
-      const formatted = line
+      const formatted = escapeHtml(line)
         .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
         .replace(/\[(.+?)\]\((https?:\/\/.+?)\)/g, '<a href="$2" target="_blank" rel="noreferrer" class="text-brand-500 font-semibold underline hover:text-brand-600">$1 ↗</a>')
 
@@ -189,7 +201,7 @@ export default function ChatPage() {
   const { data: sessions = [] } = useQuery({
     queryKey: ['chat-sessions'],
     queryFn: () => agentApi.getSessions().then(r => r.data),
-    refetchInterval: 5000,
+    refetchInterval: 30_000,
   })
 
   // Load current session messages

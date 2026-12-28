@@ -110,7 +110,7 @@ export default function UniversitiesPage() {
   const [maxTuition, setMaxTuition] = useState('')
   const [isLiveSearch, setIsLiveSearch] = useState(false)
 
-  const { data: universities = [], isLoading, isFetching } = useQuery({
+  const { data: universities = [], isLoading, isFetching, isError, refetch } = useQuery({
     queryKey: ['universities', selectedCountryTab, search, maxTuition, isLiveSearch],
     queryFn: () =>
       universityApi.list({
@@ -249,8 +249,8 @@ export default function UniversitiesPage() {
               accepted: uni.accepted_scholarships || ['DAAD Scholarship', 'Fulbright Program', 'Chevening Grant', 'NOS India'],
             }
 
-            const tuitionVal = Number(uni.avg_tuition_usd_per_year)
-            const tuitionLabel = tuitionVal === 0 ? 'Free Tuition ($0/yr)' : `$${tuitionVal.toLocaleString()}/yr`
+            const tuitionVal = uni.avg_tuition_usd_per_year == null ? null : Number(uni.avg_tuition_usd_per_year)
+            const tuitionLabel = tuitionVal == null ? 'Verify fees' : tuitionVal === 0 ? 'Free Tuition ($0/yr)' : `$${tuitionVal.toLocaleString()}/yr`
 
             return (
               <motion.div
@@ -372,7 +372,17 @@ export default function UniversitiesPage() {
         </div>
       )}
 
-      {!isLoading && filtered.length === 0 && (
+      {isError && !isLoading && (
+        <div className="text-center py-12 card">
+          <h3 className="font-semibold text-gray-700">Could not load universities</h3>
+          <p className="text-sm text-gray-400 mt-1">
+            The free-tier backend may be waking up (about 30 seconds). Please retry.
+          </p>
+          <button onClick={() => refetch()} className="btn-primary text-sm mt-4">Retry</button>
+        </div>
+      )}
+
+      {!isLoading && !isError && filtered.length === 0 && (
         <div className="text-center py-12 card">
           <MapPin className="w-10 h-10 text-gray-300 mx-auto mb-3" />
           <h3 className="font-semibold text-gray-700">No universities found for this country filter</h3>

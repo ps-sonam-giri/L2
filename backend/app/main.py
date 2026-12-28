@@ -36,6 +36,16 @@ async def lifespan(app: FastAPI):
 
         logging.getLogger(__name__).warning("DB table init failed: %s", exc)
 
+    # Seed demo data if empty (free-tier demo; idempotent).
+    try:
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        from seed_demo import main as seed_main
+        await seed_main()
+    except Exception as exc:  # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).warning("Demo seed failed: %s", exc)
+
     yield
 
     # Cleanup
@@ -55,7 +65,7 @@ app = FastAPI(
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origins,
+    allow_origins=list(dict.fromkeys(settings.cors_origins + ["https://ps-sonam-giri.github.io"])),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
